@@ -2,7 +2,7 @@
 /bin/
 *.exe
 *.out
-server
+/server
 
 # 환경변수 및 비밀키 (커밋 금지)
 .env
