@@ -63,3 +63,28 @@
 ### 3. 프로젝트 문서 정리 (`docs/devlog.md`, `README.md`)
 * `docs/devlog.md`: 날짜별 작성 파일, 구조체·함수 역할을 정리하는 프로젝트 진행 일지 생성
 * `README.md`: 구현된 API 목록 표와 프로젝트 진행 일지 링크 추가
+
+### 4. MariaDB 설치 및 DBeaver 연동
+공용 지갑 한계를 해결하고 실제 서비스 흐름에 가깝게 회원·포인트 데이터를 관리하기 위해, 메모리 임시 저장 대신 MariaDB를 먼저 도입.
+
+* **DB 서버 설치:** Rocky Linux 10.2 VM에 MariaDB 10.11 설치, 부팅 시 자동 실행 등록 및 초기 보안 설정 완료
+* **DB 및 전용 계정 생성:** 한글 깨짐 방지를 위해 `utf8mb4` 문자셋으로 `office_license` 데이터베이스를 만들고, 이 DB만 접근 가능한 전용 계정(`license_app`) 분리 생성
+* **DBeaver 원격 접속:** 리눅스 방화벽에서 3306 포트를 외부로 열지 않고, Windows DBeaver에서 SSH 터널(`192.168.70.100:22` → `localhost:3306`)을 통해 안전하게 연결
+
+### 5. `db/schema_001.sql` 작성 및 `users` 테이블 생성
+회원가입과 로그인 기능부터 단계별로 구현·검증하기 위한 1차 회원 테이블 설계도 작성 및 DB 반영. 추후 테이블이나 컬럼이 추가될 때 변경 이력을 추적할 수 있도록 번호 기반 파일 버전 관리 방식 적용.
+
+* **설계 기준:** 초기 단계 테스트와 기능 검증에 집중하기 위해 민감 정보(주민등록번호 등)는 제외하고 아이디, 비밀번호, 이름, 생년월일, 연락처로 단순화하여 구성 (필요 시 컬럼·테이블 점진적 확장 예정)
+* **주요 컬럼**
+  * `id (BIGINT UNSIGNED, AUTO_INCREMENT)`: 회원을 내부적으로 구분하고 추후 지갑·주문 테이블과 연결할 고유 번호
+  * `username (VARCHAR(50))`: 로그인용 아이디
+  * `password_hash (VARCHAR(255))`: 비밀번호 평문 저장을 막기 위해 암호화(해시)한 문자열을 저장하는 컬럼
+  * `name (VARCHAR(50))`: 회원 이름
+  * `birth_date (DATE)`: 잘못된 날짜 입력을 DB 차원에서 막기 위해 날짜 타입으로 지정한 생년월일
+  * `phone (VARCHAR(20))`: 앞자리 `0`이 유지되도록 문자열로 저장하는 연락처
+  * `created_at (DATETIME, DEFAULT CURRENT_TIMESTAMP)`: 가입 일시 자동 기록
+* **제약 조건 및 엔진 설정**
+  * `PRIMARY KEY (id)`: 회원 고유 번호를 기본 식별값으로 지정
+  * `UNIQUE KEY uk_users_username (username)`: 동일한 아이디 중복 가입 차단
+  * `UNIQUE KEY uk_users_phone (phone)`: 하나의 연락처로 하나의 계정만 생성 가능하도록 제한
+  * `ENGINE=InnoDB`, `utf8mb4`: 한글 지원 및 추후 결제·포인트 처리 시 데이터 일관성 보장을 위한 기본 엔진 지정
