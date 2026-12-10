@@ -1,4 +1,4 @@
-# Personal Office — 디지털 라이선스 스토어 & CD-Key 인증 서버
+# Go기반 CD-Key 조회, 구매, 발급, 인증 프로젝트
 
 퍼스널 오피스 제품군(퍼스널워드 · 퍼스널셀 · 퍼스널포인트)의 가상 포인트 구매, CD-Key 발급, 프로그램별 정품 인증 및 환불 회수를 구현하는 Go 백엔드 프로젝트.
 
@@ -7,15 +7,19 @@
 - **Frontend:** Vanilla HTML / CSS / JavaScript
 - **Infra & DB:** Rocky Linux 10.2 (VMware), MariaDB, Nginx
 
-## 구현 로드맵
-- [x] Rocky Linux 10.2 가상 서버 및 SSH 키 기반 일반 계정 환경 구축
-- [x] 퍼스널 오피스 스토어 UI (`web/index.html`) 초안 작성
-- [ ] 1단계: Go 인메모리 백엔드 (충전 · 구매 · 조회 · 정품 인증 · 환불 API)
-- [ ] 2단계: MariaDB 연동 및 동시성 제어
-- [ ] 3단계: Nginx 리버스 프록시 및 외부 HTTPS 접속 구성
-
 ## 기록
-- [발생한 문제와 해결 과정 기록](./docs/troubleshooting.md)
+
+* [프로젝트 진행 일지](docs/devlog.md)
+* [발생한 문제와 해결 과정 기록](docs/troubleshooting.md)
+
+## API 목록
+
+| 메서드 | 경로 | 역할 | 요청 예시 | 응답 예시 |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/wallet` | 현재 가상 포인트 잔액 조회 | 없음 | `{"balance": 0}` |
+| `POST` | `/api/wallet/charge` | 가상 포인트 충전 | `{"amount": 50000}` | `{"balance": 50000}` |
+
+* **공통 에러 응답:** 상황별 HTTP 상태 코드(`400`, `404`, `405` 등)와 `{"error": "사유"}` 반환
 
 ## 커밋 메시지 접두사
 - `feat:` 새로운 기능 추가
