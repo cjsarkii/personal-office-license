@@ -28,3 +28,4 @@
 - `infra:` 서버, 방화벽, Nginx, 배포 설정
 - `docs:` README, 진행 기록, 문제 해결 문서
 - `chore:` `.gitignore`, 패키지 설정 등 기타
+- `comment:` 코드 주석 추가 및 수정
