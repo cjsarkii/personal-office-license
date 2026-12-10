@@ -1,911 +1,944 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PERSONAL OFFICE — 공식 디지털 라이선스 스토어</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PERSONAL OFFICE 공식 라이선스 스토어</title>
   <style>
     :root {
-      --bg-void: #050814;
-      --bg-surface: rgba(11, 18, 36, 0.78);
-      --bg-card: rgba(15, 23, 46, 0.74);
-      --bg-input: rgba(6, 11, 24, 0.9);
-      --border-grid: rgba(56, 189, 248, 0.075);
-      --border-panel: rgba(56, 189, 248, 0.22);
-      --border-soft: rgba(148, 163, 184, 0.16);
-      --text-main: #f1f5f9;
-      --text-sub: #94a3b8;
-      --cyan: #38bdf8;
-      --cyan-glow: rgba(56, 189, 248, 0.26);
-      --indigo: #818cf8;
-      --mint: #34d399;
+      --bg-base: #070c18;
+      --bg-surface: #0e1628;
+      --bg-card: #121d33;
+      --bg-card-hover: #172542;
+      --bg-input: #0a1020;
+      --border: #1e2d4d;
+      --border-strong: #2d4473;
+      --text-primary: #eef4ff;
+      --text-secondary: #98a9c8;
+      --text-muted: #647699;
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --green: #34d399;
+      --green-soft: rgba(52, 211, 153, 0.14);
       --amber: #fbbf24;
-      --coral: #fb923c;
-      --rose: #fb7185;
+      --amber-soft: rgba(251, 191, 36, 0.14);
+      --purple: #a78bfa;
+      --purple-soft: rgba(167, 139, 250, 0.14);
+      --red: #f87171;
+      --red-soft: rgba(248, 113, 113, 0.14);
+      --radius-lg: 16px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
     }
 
     * {
+      box-sizing: border-box;
       margin: 0;
       padding: 0;
-      box-sizing: border-box;
     }
 
     body {
-      min-height: 100vh;
-      font-family: 'Noto Sans KR', sans-serif;
-      background-color: var(--bg-void);
-      color: var(--text-main);
-      position: relative;
-      overflow-x: hidden;
-      padding-bottom: 3rem;
-    }
-
-    /* 디지털 공간 배경 */
-    body::before {
-      content: "";
-      position: fixed;
-      inset: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", sans-serif;
+      background-color: var(--bg-base);
       background-image:
-        linear-gradient(to right, var(--border-grid) 1px, transparent 1px),
-        linear-gradient(to bottom, var(--border-grid) 1px, transparent 1px);
-      background-size: 44px 44px;
-      mask-image: radial-gradient(ellipse at 50% 30%, black 40%, transparent 95%);
-      -webkit-mask-image: radial-gradient(ellipse at 50% 30%, black 40%, transparent 95%);
-      pointer-events: none;
-      z-index: 0;
+        linear-gradient(rgba(56, 189, 248, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(56, 189, 248, 0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.55;
     }
 
-    body::after {
-      content: "";
-      position: fixed;
-      inset: 0;
-      background:
-        radial-gradient(700px circle at 12% 10%, rgba(56, 189, 248, 0.13), transparent 60%),
-        radial-gradient(620px circle at 88% 85%, rgba(129, 140, 248, 0.14), transparent 60%);
-      pointer-events: none;
-      z-index: 0;
+    button,
+    input,
+    select {
+      font-family: inherit;
     }
 
-    /* 상단 고정 네비게이션 바 */
+    .hidden {
+      display: none !important;
+    }
+
+    /* 상단 네비게이션 바 */
     .topbar {
       position: sticky;
       top: 0;
-      z-index: 20;
-      background: rgba(5, 8, 20, 0.84);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--border-soft);
+      z-index: 50;
+      background: rgba(7, 12, 24, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
     }
 
     .topbar-inner {
-      max-width: 1180px;
+      max-width: 1140px;
       margin: 0 auto;
-      padding: 0.85rem 1.5rem;
+      padding: 0 24px;
+      height: 68px;
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 1rem;
-      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 20px;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 0.65rem;
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 700;
-      font-size: 1.02rem;
-      letter-spacing: 0.04em;
+      gap: 10px;
+      cursor: pointer;
+      flex-shrink: 0;
+      background: none;
+      border: none;
+      color: inherit;
+      text-align: left;
     }
 
-    .brand-mark {
+    .brand-badge {
       width: 34px;
       height: 34px;
       border-radius: 9px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(129, 140, 248, 0.3));
-      border: 1px solid var(--border-panel);
-      display: grid;
-      place-items: center;
-      color: var(--cyan);
-      font-size: 0.86rem;
-      box-shadow: 0 0 14px rgba(56, 189, 248, 0.2);
-    }
-
-    .brand .dim {
-      font-family: 'Noto Sans KR', sans-serif;
-      color: var(--text-sub);
-      font-size: 0.85rem;
-      font-weight: 500;
-    }
-
-    .wallet-bar {
+      background: linear-gradient(135deg, #1d4ed8, #0ea5e9);
       display: flex;
       align-items: center;
-      gap: 0.65rem;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 0.5px;
+      color: #fff;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: block;
+      line-height: 1.2;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
       flex-wrap: wrap;
     }
 
-    .credit-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      padding: 0.44rem 0.95rem;
-      border-radius: 12px;
-      background: rgba(14, 24, 48, 0.85);
-      border: 1px solid var(--border-panel);
-      font-size: 0.86rem;
-    }
-
-    .credit-pill .label {
-      color: var(--text-sub);
-      font-size: 0.8rem;
-    }
-
-    .credit-pill .amount {
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 700;
-      color: var(--amber);
-    }
-
-    .charge-btn {
-      padding: 0.48rem 0.9rem;
-      border-radius: 10px;
-      border: 1px solid rgba(251, 191, 36, 0.4);
-      background: rgba(251, 191, 36, 0.12);
-      color: var(--amber);
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 0.82rem;
-      font-weight: 700;
+    .nav-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 500;
       cursor: pointer;
       transition: all 0.18s ease;
     }
 
-    .charge-btn:hover {
+    .nav-tab:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .nav-tab.active {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.3);
+      font-weight: 600;
+    }
+
+    .auth-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .user-pill {
+      padding: 7px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* 공통 버튼 */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.18s ease;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #38bdf8);
+      color: #06101f;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.08);
+    }
+
+    .btn-outline {
+      background: transparent;
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .btn-outline:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--accent);
+    }
+
+    .btn-amber {
+      background: var(--amber-soft);
+      border-color: rgba(251, 191, 36, 0.45);
+      color: var(--amber);
+    }
+
+    .btn-amber:hover:not(:disabled) {
       background: rgba(251, 191, 36, 0.22);
-      transform: translateY(-1px);
+    }
+
+    .btn-green {
+      background: linear-gradient(135deg, #10b981, #34d399);
+      color: #041913;
+    }
+
+    .btn-green:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-danger {
+      background: var(--red-soft);
+      border-color: rgba(248, 113, 113, 0.4);
+      color: var(--red);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.22);
+    }
+
+    .btn-full {
+      width: 100%;
     }
 
     /* 메인 컨테이너 */
-    .page {
-      position: relative;
-      z-index: 1;
-      max-width: 1180px;
+    .container {
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 2rem 1.5rem 0;
+      padding: 36px 24px 64px;
     }
 
-    /* 상단 대표 배너 */
-    .hero-banner {
-      position: relative;
-      padding: 2rem 2.1rem;
-      border-radius: 20px;
-      background: linear-gradient(135deg, rgba(14, 26, 54, 0.84), rgba(10, 15, 32, 0.8));
-      border: 1px solid var(--border-panel);
-      margin-bottom: 1.5rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 1.5rem;
-      flex-wrap: wrap;
-      overflow: hidden;
+    .view-section {
+      animation: fadeIn 0.2s ease;
     }
 
-    .hero-banner::before,
-    .hero-banner::after {
-      content: "";
-      position: absolute;
-      width: 18px;
-      height: 18px;
-      border-color: var(--cyan);
-      border-style: solid;
-      opacity: 0.7;
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
-    .hero-banner::before {
-      top: 10px;
-      left: 10px;
-      border-width: 2px 0 0 2px;
-      border-radius: 4px 0 0 0;
-    }
-
-    .hero-banner::after {
-      bottom: 10px;
-      right: 10px;
-      border-width: 0 2px 2px 0;
-      border-radius: 0 0 4px 0;
-    }
-
-    .hero-copy .eyebrow {
-      display: inline-block;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--cyan);
-      letter-spacing: 0.06em;
-      margin-bottom: 0.5rem;
-    }
-
-    .hero-copy h1 {
-      font-size: clamp(1.5rem, 3vw, 2.05rem);
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      background: linear-gradient(135deg, #f8fafc 20%, #38bdf8 68%, #a5b4fc 100%);
-      background-clip: text;
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      margin-bottom: 0.45rem;
-    }
-
-    .hero-copy p {
-      color: var(--text-sub);
-      font-size: 0.94rem;
-    }
-
-    .hero-highlights {
-      display: flex;
-      gap: 0.8rem;
-      flex-wrap: wrap;
-    }
-
-    .highlight-chip {
-      padding: 0.75rem 1.05rem;
-      border-radius: 14px;
-      background: rgba(5, 10, 24, 0.72);
-      border: 1px solid var(--border-soft);
-      min-width: 124px;
-    }
-
-    .highlight-chip .k {
-      font-size: 0.73rem;
-      color: var(--text-sub);
-      margin-bottom: 0.2rem;
-    }
-
-    .highlight-chip .v {
-      font-size: 0.92rem;
-      font-weight: 700;
-      color: var(--text-main);
-    }
-
-    .highlight-chip .v.cyan { color: var(--cyan); }
-    .highlight-chip .v.mint { color: var(--mint); }
-
-    /* 2컬럼 메인 레이아웃 */
-    .layout-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 330px;
-      gap: 1.35rem;
-      align-items: start;
-    }
-
-    /* 좌측 메인 영역 */
-    .workspace {
+    /* 공통 카드 */
+    .panel {
       background: var(--bg-surface);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--border-panel);
-      border-radius: 20px;
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
-      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px;
     }
 
-    .tab-bar {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 0.45rem;
-      padding: 0.7rem;
-      background: rgba(5, 10, 24, 0.72);
-      border-bottom: 1px solid var(--border-soft);
+    .section-header {
+      margin-bottom: 24px;
     }
 
-    .tab-btn {
-      appearance: none;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-sub);
-      padding: 0.85rem 0.5rem;
-      border-radius: 12px;
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 0.92rem;
+    .section-eyebrow {
+      font-size: 12px;
       font-weight: 700;
-      cursor: pointer;
-      transition: all 0.2s ease;
+      letter-spacing: 1px;
+      color: var(--accent);
+      margin-bottom: 6px;
+      text-transform: uppercase;
     }
 
-    .tab-btn:hover {
-      color: var(--text-main);
-      background: rgba(56, 189, 248, 0.06);
+    .section-title {
+      font-size: 24px;
+      font-weight: 700;
+      margin-bottom: 6px;
     }
 
-    .tab-btn.active {
+    .section-desc {
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+
+    /* 홈 화면 */
+    .hero-card {
+      background: linear-gradient(135deg, rgba(16, 29, 56, 0.95), rgba(10, 18, 36, 0.95));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 40px 36px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 36px;
+    }
+
+    .hero-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .hero-title {
+      font-size: clamp(22px, 2.5vw, 28px);
+      font-weight: 800;
+      margin-bottom: 12px;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+    /* 우측 대각선 겹침 그래픽 */
+    .hero-visual {
+      position: relative;
+      width: 230px;
+      height: 220px;
+      flex-shrink: 0;
+    }
+
+    .office-tile {
+      position: absolute;
+      width: 102px;
+      height: 118px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 14px 28px rgba(0, 0, 0, 0.4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
       color: #ffffff;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(129, 140, 248, 0.2));
-      border-color: rgba(56, 189, 248, 0.45);
-      box-shadow: 0 0 16px rgba(56, 189, 248, 0.16);
     }
 
-    .panel-body {
-      padding: 1.65rem;
+    .office-tile svg {
+      width: 34px;
+      height: 34px;
+      opacity: 0.95;
     }
 
-    .tab-panel {
-      display: none;
-      animation: fadeSlide 0.22s ease;
-    }
-
-    .tab-panel.active {
-      display: block;
-    }
-
-    @keyframes fadeSlide {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .panel-head {
-      margin-bottom: 1.2rem;
-    }
-
-    .panel-head h2 {
-      font-size: 1.18rem;
+    .office-tile span {
+      font-size: 12px;
       font-weight: 700;
-      margin-bottom: 0.25rem;
+      letter-spacing: 0.8px;
+      opacity: 0.9;
     }
 
-    .panel-head p {
-      font-size: 0.86rem;
-      color: var(--text-sub);
+    .tile-word {
+      top: 0;
+      left: 0;
+      z-index: 1;
+      background: linear-gradient(145deg, #0284c7, #0369a1);
     }
 
-    /* 제품군 선택기 (퍼스널워드 / 퍼스널셀 / 퍼스널포인트) */
-    .family-bar {
+    .tile-cell {
+      top: 50px;
+      left: 64px;
+      z-index: 2;
+      background: linear-gradient(145deg, #16a34a, #15803d);
+    }
+
+    .tile-point {
+      top: 100px;
+      left: 128px;
+      z-index: 3;
+      background: linear-gradient(145deg, #ef4444, #dc2626);
+    }
+
+    .hero-desc {
+      font-size: 15px;
+      color: var(--text-secondary);
+      max-width: 620px;
+      margin-bottom: 26px;
+    }
+
+    .hero-stats {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+    }
+
+    .stat-box {
+      background: rgba(7, 12, 24, 0.65);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      min-width: 170px;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .stat-value.blue {
+      color: var(--accent);
+    }
+
+    .stat-value.purple {
+      color: var(--purple);
+    }
+
+    .stat-value.green {
+      color: var(--green);
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .guide-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 0.75rem;
-      margin-bottom: 1.25rem;
+      gap: 16px;
+    }
+
+    .guide-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 22px;
+    }
+
+    .step-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .guide-card h3 {
+      font-size: 16px;
+      margin-bottom: 8px;
+    }
+
+    .guide-card p {
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    /* 스토어 화면 */
+    .family-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
     }
 
     .family-btn {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
-      padding: 0.85rem 1rem;
-      border-radius: 14px;
-      border: 1px solid var(--border-soft);
-      background: rgba(6, 11, 24, 0.72);
-      color: var(--text-sub);
-      text-align: left;
+      gap: 14px;
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-primary);
       cursor: pointer;
-      font-family: 'Noto Sans KR', sans-serif;
-      transition: all 0.2s ease;
+      text-align: left;
+      transition: all 0.18s ease;
     }
 
     .family-btn:hover {
-      border-color: rgba(148, 163, 184, 0.38);
-      color: var(--text-main);
+      background: var(--bg-card-hover);
+    }
+
+    .family-btn.active {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
     }
 
     .family-icon {
-      flex-shrink: 0;
-      width: 36px;
-      height: 36px;
+      width: 40px;
+      height: 40px;
       border-radius: 10px;
-      display: grid;
-      place-items: center;
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 700;
-      font-size: 0.95rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      flex-shrink: 0;
     }
 
     .family-icon.word {
       background: rgba(56, 189, 248, 0.16);
-      color: var(--cyan);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      color: #38bdf8;
     }
 
     .family-icon.cell {
       background: rgba(52, 211, 153, 0.16);
-      color: var(--mint);
-      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #34d399;
     }
 
     .family-icon.point {
       background: rgba(251, 146, 60, 0.16);
-      color: var(--coral);
-      border: 1px solid rgba(251, 146, 60, 0.35);
+      color: #fb923c;
     }
 
-    .family-meta strong {
-      display: block;
-      font-size: 0.93rem;
-      color: var(--text-main);
-      margin-bottom: 0.1rem;
+    .family-name {
+      font-size: 15px;
+      font-weight: 700;
     }
 
-    .family-meta span {
-      font-size: 0.75rem;
-      color: var(--text-sub);
+    .family-sub {
+      font-size: 12.5px;
+      color: var(--text-secondary);
     }
 
-    .family-btn.active[data-family="WORD"] {
-      border-color: rgba(56, 189, 248, 0.6);
-      background: rgba(56, 189, 248, 0.12);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.14);
-    }
-
-    .family-btn.active[data-family="CELL"] {
-      border-color: rgba(52, 211, 153, 0.6);
-      background: rgba(52, 211, 153, 0.12);
-      box-shadow: 0 0 18px rgba(52, 211, 153, 0.14);
-    }
-
-    .family-btn.active[data-family="POINT"] {
-      border-color: rgba(251, 146, 60, 0.6);
-      background: rgba(251, 146, 60, 0.12);
-      box-shadow: 0 0 18px rgba(251, 146, 60, 0.14);
-    }
-
-    /* 3열 에디션 카드 */
     .product-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
-      gap: 1rem;
-      margin-bottom: 1.25rem;
+      gap: 18px;
     }
 
     .product-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 22px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      padding: 1.25rem;
-      border-radius: 16px;
-      background: var(--bg-card);
-      border: 1px solid var(--border-soft);
-      transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      gap: 18px;
     }
 
-    .product-card:hover {
-      transform: translateY(-3px);
-      border-color: rgba(56, 189, 248, 0.45);
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
-    }
-
-    .product-card.featured {
-      border-color: rgba(56, 189, 248, 0.42);
-      background: linear-gradient(180deg, rgba(20, 34, 68, 0.85), rgba(13, 21, 42, 0.82));
-    }
-
-    .tier-row {
+    .product-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 0.75rem;
+      margin-bottom: 12px;
     }
 
-    .tier-tag {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 0.2rem 0.55rem;
+    .tier-badge {
+      padding: 4px 10px;
       border-radius: 6px;
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--cyan);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
     }
 
-    .tier-tag.pro {
-      background: rgba(129, 140, 248, 0.2);
-      color: #c7d2fe;
+    .tier-badge.STD {
+      background: var(--accent-soft);
+      color: var(--accent);
     }
 
-    .tier-tag.ent {
-      background: rgba(251, 191, 36, 0.16);
+    .tier-badge.PRO {
+      background: var(--purple-soft);
+      color: var(--purple);
+    }
+
+    .tier-badge.ENT {
+      background: var(--amber-soft);
       color: var(--amber);
     }
 
     .stock-text {
-      font-size: 0.76rem;
+      font-size: 12.5px;
       font-weight: 600;
-      color: var(--mint);
+      color: var(--green);
     }
 
-    .stock-text.low { color: var(--amber); }
-    .stock-text.out { color: var(--rose); }
+    .stock-text.low {
+      color: var(--amber);
+    }
 
-    .product-card h3 {
-      font-size: 1.02rem;
+    .stock-text.soldout {
+      color: var(--red);
+    }
+
+    .product-name {
+      font-size: 17px;
       font-weight: 700;
-      margin-bottom: 0.35rem;
+      margin-bottom: 8px;
     }
 
     .product-price {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 1.32rem;
-      font-weight: 700;
-      color: #ffffff;
-      margin-bottom: 0.85rem;
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 16px;
     }
 
-    .product-specs {
+    .feature-list {
       list-style: none;
-      margin-bottom: 1.15rem;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
-      font-size: 0.81rem;
-      color: var(--text-sub);
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
     }
 
-    .product-specs li::before {
+    .feature-list li::before {
       content: "✓ ";
-      color: var(--cyan);
+      color: var(--accent);
       font-weight: 700;
-    }
-
-    .stock-bar {
-      height: 5px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.16);
-      overflow: hidden;
-      margin-bottom: 0.95rem;
-    }
-
-    .stock-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--cyan), var(--indigo));
-      transition: width 0.3s ease;
-    }
-
-    .buy-btn {
-      width: 100%;
-      padding: 0.74rem;
-      border: none;
-      border-radius: 11px;
-      background: linear-gradient(135deg, #38bdf8, #6366f1);
-      color: #040814;
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 0.9rem;
-      font-weight: 800;
-      cursor: pointer;
-      transition: filter 0.18s ease, transform 0.14s ease;
-    }
-
-    .buy-btn:hover:not(:disabled) {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-    }
-
-    .buy-btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
     }
 
     /* 폼 공통 */
-    .form-row {
+    .input-with-btn {
       display: flex;
-      gap: 0.65rem;
-      flex-wrap: wrap;
-      margin-bottom: 1rem;
+      gap: 8px;
     }
 
-    input[type="text"],
-    select {
+    .input-with-btn .form-input {
       flex: 1;
-      min-width: 170px;
-      padding: 0.82rem 1rem;
-      border-radius: 12px;
-      border: 1px solid var(--border-soft);
-      background: var(--bg-input);
-      color: var(--text-main);
-      font-family: 'JetBrains Mono', 'Noto Sans KR', monospace;
-      font-size: 0.9rem;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    select {
-      font-family: 'Noto Sans KR', sans-serif;
-      flex: 0.85;
-      min-width: 150px;
-      cursor: pointer;
-    }
-
-    input[type="text"]::placeholder {
-      color: #5b6880;
-    }
-
-    input[type="text"]:focus,
-    select:focus {
-      outline: none;
-      border-color: var(--cyan);
-      box-shadow: 0 0 0 3px var(--cyan-glow);
-    }
-
-    .action-btn {
-      padding: 0.82rem 1.35rem;
-      border: none;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #38bdf8, #6366f1);
-      color: #040814;
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 0.92rem;
-      font-weight: 800;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: transform 0.14s ease, filter 0.2s ease;
-    }
-
-    .action-btn:hover {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-    }
-
-    .action-btn.danger {
-      background: linear-gradient(135deg, #fb7185, #f43f5e);
-      color: #ffffff;
-    }
-
-    /* 구매자 친화형 결과 카드 */
-    .result-box {
-      padding: 1.05rem 1.15rem;
-      border-radius: 14px;
-      background: rgba(5, 10, 24, 0.72);
-      border: 1px solid var(--border-soft);
-      color: var(--text-sub);
-      font-size: 0.88rem;
-      line-height: 1.55;
-    }
-
-    .result-box.success {
-      border-color: rgba(52, 211, 153, 0.4);
-      background: rgba(16, 185, 129, 0.08);
-      color: var(--text-main);
-    }
-
-    .result-box.error {
-      border-color: rgba(251, 113, 133, 0.4);
-      background: rgba(244, 63, 94, 0.08);
-      color: #fecdd3;
-    }
-
-    .result-title {
-      font-weight: 700;
-      font-size: 0.95rem;
-      margin-bottom: 0.55rem;
-    }
-
-    .result-box.success .result-title { color: var(--mint); }
-    .result-box.error .result-title { color: var(--rose); }
-
-    .detail-list {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.55rem 1rem;
-      margin-top: 0.6rem;
-      padding-top: 0.65rem;
-      border-top: 1px solid rgba(148, 163, 184, 0.16);
-    }
-
-    .detail-item .dk {
-      font-size: 0.74rem;
-      color: var(--text-sub);
-      display: block;
-    }
-
-    .detail-item .dv {
-      font-family: 'JetBrains Mono', 'Noto Sans KR', monospace;
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--text-main);
-      word-break: break-all;
-    }
-
-    .quick-links {
-      display: flex;
-      gap: 0.5rem;
-      margin-top: 0.85rem;
-      flex-wrap: wrap;
-    }
-
-    .mini-btn {
-      padding: 0.38rem 0.78rem;
-      border-radius: 8px;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      background: rgba(56, 189, 248, 0.12);
-      color: var(--cyan);
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 0.78rem;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .mini-btn:hover {
-      background: rgba(56, 189, 248, 0.22);
-    }
-
-    /* 우측 사이드바 */
-    .sidebar {
-      display: flex;
-      flex-direction: column;
-      gap: 1.2rem;
-    }
-
-    .side-card {
-      background: var(--bg-surface);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--border-panel);
-      border-radius: 18px;
-      padding: 1.25rem;
-    }
-
-    .side-title {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.92rem;
-      font-weight: 700;
-      margin-bottom: 0.95rem;
-      padding-bottom: 0.65rem;
-      border-bottom: 1px solid var(--border-soft);
-    }
-
-    .count-badge {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.74rem;
-      padding: 0.15rem 0.55rem;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.14);
-      color: var(--cyan);
-    }
-
-    .vault-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.7rem;
-      max-height: 310px;
-      overflow-y: auto;
-    }
-
-    .vault-empty {
-      text-align: center;
-      padding: 1.4rem 0.6rem;
-      font-size: 0.82rem;
-      color: var(--text-sub);
-      border: 1px dashed var(--border-soft);
-      border-radius: 12px;
-      line-height: 1.55;
-    }
-
-    .vault-item {
-      padding: 0.85rem;
-      border-radius: 12px;
-      background: rgba(5, 10, 24, 0.78);
-      border: 1px solid var(--border-soft);
-    }
-
-    .vault-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 0.35rem;
-      font-size: 0.78rem;
-      gap: 0.5rem;
-    }
-
-    .vault-prod {
-      font-weight: 700;
-      color: var(--text-main);
-    }
-
-    .vault-status {
+    .input-with-btn .btn {
       flex-shrink: 0;
-      font-size: 0.7rem;
-      font-weight: 700;
-      padding: 0.12rem 0.48rem;
-      border-radius: 999px;
-      background: rgba(52, 211, 153, 0.15);
-      color: var(--mint);
+      white-space: nowrap;
     }
 
-    .vault-status.revoked {
-      background: rgba(251, 113, 133, 0.16);
-      color: var(--rose);
+    /* 기존 .check-msg 교체: 비어 있을 때는 공간 차지 안 함 */
+    .check-msg {
+      font-size: 12.5px;
+      margin-top: 6px;
     }
 
-    .vault-key {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.84rem;
-      color: var(--cyan);
-      margin-bottom: 0.25rem;
-      word-break: break-all;
+    .check-msg:empty {
+      display: none;
     }
 
-    .vault-order {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.7rem;
-      color: var(--text-sub);
-      margin-bottom: 0.6rem;
-    }
-
-    .vault-actions {
-      display: flex;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-
-    .vault-actions button {
-      padding: 0.28rem 0.58rem;
-      border-radius: 7px;
-      border: 1px solid var(--border-soft);
-      background: rgba(15, 23, 46, 0.9);
-      color: var(--text-main);
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 0.74rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .vault-actions button:hover {
-      border-color: var(--cyan);
-      color: var(--cyan);
-    }
-
-    .guide-steps {
+    /* 설명 문구 목록 (앞쪽 채워진 동그라미 + 문장별 한 줄) */
+    .desc-list {
       list-style: none;
       display: flex;
       flex-direction: column;
-      gap: 0.8rem;
+      gap: 4px;
+      margin-top: 6px;
     }
 
-    .guide-steps li {
-      display: flex;
-      gap: 0.7rem;
-      align-items: flex-start;
-      font-size: 0.82rem;
-      color: var(--text-sub);
-      line-height: 1.5;
+    .desc-list li {
+      position: relative;
+      padding-left: 14px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      word-break: keep-all;
     }
 
-    .step-num {
-      flex-shrink: 0;
-      width: 22px;
-      height: 22px;
+    .desc-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 5px;
+      height: 5px;
       border-radius: 50%;
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--cyan);
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.74rem;
-      font-weight: 700;
+      background: var(--accent);
+    }
+
+    .check-msg.ok {
+      color: var(--green);
+    }
+
+    .check-msg.fail {
+      color: var(--red);
+    }
+
+    .date-row {
       display: grid;
-      place-items: center;
-      margin-top: 1px;
+      grid-template-columns: 1.3fr 1fr 1fr;
+      gap: 8px;
     }
 
-    .guide-steps strong {
-      color: var(--text-main);
+    .phone-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .phone-row .form-input {
+      text-align: center;
+    }
+
+    .phone-dash {
+      color: var(--text-muted);
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .form-wrap {
+      max-width: 620px;
+      margin: 0 auto;
+    }
+
+    /* 회원가입용 넓은 박스 + 2열 배치 */
+    .form-wrap-wide {
+      max-width: 880px;
+      margin: 0 auto;
+    }
+
+    .signup-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 28px;
+      margin-bottom: 22px;
+    }
+
+    .signup-col .form-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .form-group {
+      margin-bottom: 16px;
+    }
+
+    .form-label {
       display: block;
-      margin-bottom: 0.1rem;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
     }
 
+    .form-input,
+    .form-select {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-input);
+      color: var(--text-primary);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .form-input:focus,
+    .form-select:focus {
+      border-color: var(--accent);
+    }
+
+    .form-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 5px;
+    }
+
+    .form-footer {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: underline;
+      font-size: inherit;
+    }
+
+    /* 결과 박스 & 다운로드 박스 */
+    .result-box {
+      margin-top: 20px;
+      padding: 18px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+
+    .result-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 14px;
+    }
+
+    .result-row:last-child {
+      border-bottom: none;
+    }
+
+    .result-key {
+      color: var(--text-secondary);
+    }
+
+    .result-val {
+      font-weight: 600;
+    }
+
+    .status-badge {
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .status-badge.UNUSED {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .status-badge.ACTIVATED {
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .status-badge.REVOKED {
+      background: var(--red-soft);
+      color: var(--red);
+    }
+
+    .download-box {
+      margin-top: 24px;
+      padding: 22px;
+      border-radius: var(--radius-md);
+      background: var(--bg-card);
+      border: 1px dashed var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .download-box.ready {
+      border-style: solid;
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .download-title {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .download-desc {
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    /* 마이페이지 */
+    .mypage-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .wallet-balance {
+      font-size: 30px;
+      font-weight: 800;
+      color: var(--amber);
+      margin: 10px 0 16px;
+    }
+
+    .charge-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .key-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .key-item {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .key-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px;
+      color: var(--accent);
+      margin-top: 4px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 36px 20px;
+      color: var(--text-muted);
+      font-size: 14px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    /* 알림 토스트 */
     .toast {
       position: fixed;
-      bottom: 1.5rem;
-      right: 1.5rem;
-      z-index: 50;
-      padding: 0.75rem 1.15rem;
-      border-radius: 12px;
-      background: rgba(15, 23, 46, 0.95);
-      border: 1px solid var(--border-panel);
-      color: var(--text-main);
-      font-size: 0.85rem;
-      font-weight: 600;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      right: 24px;
+      bottom: 24px;
+      z-index: 100;
+      max-width: 380px;
+      padding: 13px 18px;
+      border-radius: var(--radius-md);
+      background: #13223e;
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
       opacity: 0;
-      transform: translateY(10px);
       pointer-events: none;
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      transform: translateY(10px);
+      transition: all 0.2s ease;
     }
 
     .toast.show {
@@ -913,833 +946,1029 @@
       transform: translateY(0);
     }
 
-    @media (max-width: 1020px) {
-      .layout-grid {
-        grid-template-columns: 1fr;
-      }
-      .product-grid {
-        grid-template-columns: repeat(2, 1fr);
-      }
+    .toast.success {
+      border-color: var(--green);
     }
 
-    @media (max-width: 680px) {
-      .family-bar,
-      .product-grid {
+    .toast.error {
+      border-color: var(--red);
+    }
+
+    @media (max-width: 900px) {
+      .topbar-inner {
+        height: auto;
+        padding: 12px 16px;
+        flex-wrap: wrap;
+      }
+
+      .guide-grid,
+      .family-grid,
+      .product-grid,
+      .mypage-grid,
+      .signup-grid {
         grid-template-columns: 1fr;
       }
-      .tab-bar {
-        grid-template-columns: repeat(2, 1fr);
+
+      .hero-card {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 28px 22px;
       }
-      .detail-list {
-        grid-template-columns: 1fr;
+
+      .hero-title {
+        font-size: 22px;
+        white-space: normal;
       }
-      .panel-body {
-        padding: 1.2rem;
+
+      .hero-visual {
+        display: none;
       }
     }
   </style>
 </head>
+
 <body>
-  <!-- 상단 고정 네비게이션 -->
+  <!-- 상단 네비게이션 바 -->
   <header class="topbar">
     <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-mark">PO</div>
-        <span>PERSONAL OFFICE</span>
-        <span class="dim">공식 라이선스 스토어</span>
+      <button class="brand" id="brandHomeBtn" type="button">
+        <span class="brand-badge">PO</span>
+        <span>
+          <span class="brand-title">PERSONAL OFFICE</span>
+          <span class="brand-sub">공식 라이선스 스토어</span>
+        </span>
+      </button>
+
+      <nav class="nav-tabs" id="mainNav">
+        <button class="nav-tab active" data-tab="home" type="button">홈</button>
+        <button class="nav-tab" data-tab="store" type="button">스토어</button>
+        <button class="nav-tab" data-tab="lookup" type="button">라이선스 조회</button>
+        <button class="nav-tab" data-tab="activate" type="button">정품 인증</button>
+        <button class="nav-tab" data-tab="refund" type="button">환불 신청</button>
+        <button class="nav-tab hidden" data-tab="mypage" id="mypageTabBtn" type="button">마이페이지</button>
+      </nav>
+
+      <!-- 비로그인 상태 -->
+      <div class="auth-actions" id="guestActions">
+        <button class="btn btn-outline" id="goLoginBtn" type="button">로그인</button>
+        <button class="btn btn-primary" id="goSignupBtn" type="button">회원가입</button>
       </div>
-      <div class="wallet-bar">
-        <div class="credit-pill">
-          <span class="label">보유 포인트</span>
-          <span id="creditBalance" class="amount">₩100,000</span>
-        </div>
-        <button type="button" id="chargeBtn" class="charge-btn">+ ₩50,000 충전</button>
+
+      <!-- 로그인 상태 -->
+      <div class="auth-actions hidden" id="userActions">
+        <span class="user-pill" id="headerUserName">회원님</span>
+        <button class="btn btn-outline" id="logoutBtn" type="button">로그아웃</button>
       </div>
     </div>
   </header>
 
-  <main class="page">
-    <!-- 상단 대표 배너 -->
-    <section class="hero-banner">
-      <div class="hero-copy">
-        <span class="eyebrow">PERSONAL OFFICE SUITE</span>
-        <h1>업무의 품격을 높이는 퍼스널 오피스 스토어</h1>
-        <p>퍼스널워드·퍼스널셀·퍼스널포인트 정품 CD-Key를 즉시 발급받고 내 PC에서 바로 활성화하세요.</p>
+  <main class="container">
+    <!-- 1. 홈 탭 -->
+    <section class="view-section" id="view-home">
+      <div class="hero-card">
+        <div class="hero-content">
+          <div class="section-eyebrow">PERSONAL OFFICE SUITE</div>
+          <h1 class="hero-title">업무의 품격을 높이는 퍼스널 오피스 스토어</h1>
+          <p class="hero-desc">
+            퍼스널워드 · 퍼스널셀 · 퍼스널포인트 정품 CD-Key를 즉시 발급받고,
+            정품 인증 완료 후 바로 설치 파일을 내려받아 사용해 보세요.
+          </p>
+
+          <div class="hero-stats">
+            <div class="stat-box">
+              <div class="stat-label">오피스 제품군</div>
+              <div class="stat-value blue">3종 × 3에디션</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">정품 인증</div>
+              <div class="stat-value purple">프로그램 전용 키</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">환불 보장</div>
+              <div class="stat-value green">미사용 시 즉시 환불</div>
+            </div>
+          </div>
+
+          <div class="hero-actions">
+            <button class="btn btn-primary" data-goto="store" type="button">스토어 둘러보기</button>
+            <button class="btn btn-outline" data-goto="activate" type="button">CD-Key 정품 인증</button>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="office-tile tile-word">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="8" y1="13" x2="16" y2="13" />
+              <line x1="8" y1="17" x2="13" y2="17" />
+            </svg>
+            <span>WORD</span>
+          </div>
+          <div class="office-tile tile-cell">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="3" y1="9" x2="21" y2="9" />
+              <line x1="3" y1="15" x2="21" y2="15" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+            </svg>
+            <span>CELL</span>
+          </div>
+          <div class="office-tile tile-point">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <rect x="2" y="3" width="20" height="14" rx="2" />
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+              <polyline points="7 12 10 9 13 11 17 7" />
+            </svg>
+            <span>POINT</span>
+          </div>
+        </div>
       </div>
-      <div class="hero-highlights">
-        <div class="highlight-chip">
-          <div class="k">오피스 제품군</div>
-          <div class="v cyan">3종 × 3에디션</div>
+      <div class="guide-grid">
+        <div class="guide-card">
+          <span class="step-badge">1</span>
+          <h3>제품군 · 에디션 구매</h3>
+          <p>로그인 후 마이페이지에서 포인트를 충전하고, 스토어에서 필요한 프로그램과 등급을 구매합니다.</p>
         </div>
-        <div class="highlight-chip">
-          <div class="k">정품 인증</div>
-          <div class="v">프로그램 전용 키</div>
+        <div class="guide-card">
+          <span class="step-badge">2</span>
+          <h3>CD-Key 정품 인증 및 다운로드</h3>
+          <p>[정품 인증] 탭에서 프로그램과 CD-Key를 인증하면 해당 프로그램 설치 파일 다운로드 버튼이 활성화됩니다.</p>
         </div>
-        <div class="highlight-chip">
-          <div class="k">환불 보장</div>
-          <div class="v mint">미사용 시 즉시 환불</div>
+        <div class="guide-card">
+          <span class="step-badge">3</span>
+          <h3>안전한 라이선스 환불</h3>
+          <p>인증 전 미사용 키는 [환불 신청] 탭에서 즉시 환불할 수 있으며, 포인트 복구와 동시에 키는 회수 처리됩니다.</p>
         </div>
       </div>
     </section>
 
-    <!-- 메인 2컬럼 레이아웃 -->
-    <div class="layout-grid">
-      <!-- 좌측: 스토어 및 라이선스 기능 -->
-      <section class="workspace">
-        <nav class="tab-bar" role="tablist" aria-label="스토어 메뉴">
-          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="store">스토어</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="check">라이선스 조회</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="activate">정품 인증</button>
-          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="refund">환불 신청</button>
-        </nav>
+    <!-- 2. 스토어 탭 -->
+    <section class="view-section hidden" id="view-store">
+      <div class="panel">
+        <div class="section-header">
+          <div class="section-eyebrow">LICENSE STORE</div>
+          <h2 class="section-title">제품군 및 에디션 선택</h2>
+          <p class="section-desc">사용할 오피스 프로그램을 고른 뒤, 필요한 등급의 에디션을 구매하세요.</p>
+        </div>
 
-        <div class="panel-body">
-          <!-- 1. 스토어 탭 -->
-          <div id="panel-store" class="tab-panel active" role="tabpanel">
-            <div class="panel-head">
-              <h2>제품군 및 에디션 선택</h2>
-              <p>사용할 오피스 프로그램을 먼저 선택한 뒤, 필요한 등급의 에디션을 구매하세요.</p>
-            </div>
+        <div class="family-grid" id="familySelector">
+          <button class="family-btn active" data-family="WORD" type="button">
+            <span class="family-icon word">W</span>
+            <span>
+              <span class="family-name">퍼스널워드</span><br />
+              <span class="family-sub">문서 작성 · 편집</span>
+            </span>
+          </button>
+          <button class="family-btn" data-family="CELL" type="button">
+            <span class="family-icon cell">C</span>
+            <span>
+              <span class="family-name">퍼스널셀</span><br />
+              <span class="family-sub">스프레드시트 · 분석</span>
+            </span>
+          </button>
+          <button class="family-btn" data-family="POINT" type="button">
+            <span class="family-icon point">P</span>
+            <span>
+              <span class="family-name">퍼스널포인트</span><br />
+              <span class="family-sub">프레젠테이션 · 발표</span>
+            </span>
+          </button>
+        </div>
 
-            <!-- 제품군 선택 필터 -->
-            <div class="family-bar" role="group" aria-label="오피스 제품군 선택">
-              <button type="button" class="family-btn active" data-family="WORD">
-                <span class="family-icon word">W</span>
-                <span class="family-meta">
-                  <strong>퍼스널워드</strong>
-                  <span>문서 작성 · 편집</span>
-                </span>
-              </button>
-              <button type="button" class="family-btn" data-family="CELL">
-                <span class="family-icon cell">C</span>
-                <span class="family-meta">
-                  <strong>퍼스널셀</strong>
-                  <span>스프레드시트 · 분석</span>
-                </span>
-              </button>
-              <button type="button" class="family-btn" data-family="POINT">
-                <span class="family-icon point">P</span>
-                <span class="family-meta">
-                  <strong>퍼스널포인트</strong>
-                  <span>프레젠테이션 · 발표</span>
-                </span>
-              </button>
-            </div>
+        <div class="product-grid" id="productGrid"></div>
+      </div>
+    </section>
 
-            <div id="productGrid" class="product-grid"></div>
-            <div id="storeResult" class="result-box">
-              원하는 에디션의 [구매하기] 버튼을 누르면 즉시 전용 CD-Key가 발급됩니다.
+    <!-- 3. 라이선스 조회 탭 -->
+    <section class="view-section hidden" id="view-lookup">
+      <div class="panel form-wrap">
+        <div class="section-header">
+          <div class="section-eyebrow">KEY STATUS</div>
+          <h2 class="section-title">라이선스 상태 조회</h2>
+          <ul class="desc-list">
+            <li>보유한 CD-Key의 제품 정보와 현재 상태(미사용 · 인증 완료 · 회수됨)를 확인합니다.</li>
+          </ul>
+        </div>
+
+        <form id="lookupForm">
+          <div class="form-group">
+            <label class="form-label" for="lookupKeyInput">CD-Key</label>
+            <input class="form-input" id="lookupKeyInput" type="text" placeholder="예: WORD-PRO-XXXX-XXXX" required />
+          </div>
+          <button class="btn btn-primary btn-full" type="submit">상태 조회</button>
+        </form>
+
+        <div class="result-box hidden" id="lookupResult"></div>
+      </div>
+
+    </section>
+
+    <!-- 4. 정품 인증 탭 -->
+    <section class="view-section hidden" id="view-activate">
+      <div class="panel form-wrap">
+        <div class="section-header">
+          <div class="section-eyebrow">PRODUCT ACTIVATION</div>
+          <h2 class="section-title">CD-Key 정품 인증</h2>
+          <ul class="desc-list">
+            <li>설치하려는 프로그램과 발급받은 CD-Key를 입력해 정품 인증을 진행하세요.</li>
+            <li>인증이 완료되면 아래 설치 파일 다운로드 버튼이 활성화됩니다.</li>
+          </ul>
+        </div>
+
+        <form id="activateForm">
+          <div class="form-group">
+            <label class="form-label" for="activateFamily">프로그램 선택</label>
+            <select class="form-select" id="activateFamily">
+              <option value="WORD">퍼스널워드 (WORD)</option>
+              <option value="CELL">퍼스널셀 (CELL)</option>
+              <option value="POINT">퍼스널포인트 (POINT)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="activateKeyInput">CD-Key</label>
+            <input class="form-input" id="activateKeyInput" type="text" placeholder="예: WORD-PRO-XXXX-XXXX" required />
+          </div>
+          <button class="btn btn-primary btn-full" type="submit">정품 인증하기</button>
+        </form>
+
+        <div class="download-box" id="downloadBox">
+          <div>
+            <div class="download-title" id="downloadTitle">설치 파일 다운로드 대기 중</div>
+            <div class="download-desc" id="downloadDesc">
+              인증 완료 시 프로그램 다운로드 버튼이 활성화됩니다.
             </div>
           </div>
+          <button class="btn btn-green" id="downloadBtn" type="button" disabled>다운로드</button>
+        </div>
+      </div>
 
-          <!-- 2. 라이선스 조회 탭 -->
-          <div id="panel-check" class="tab-panel" role="tabpanel">
-            <div class="panel-head">
-              <h2>내 라이선스 상태 조회</h2>
-              <p>보유 중인 CD-Key가 어느 프로그램·에디션용인지와 현재 등록 상태를 확인합니다.</p>
-            </div>
-            <form id="checkForm" class="form-row">
-              <input
-                type="text"
-                id="checkKeyInput"
-                placeholder="XXXX-XXXX-XXXX-XXXX"
-                maxlength="19"
-                required
-              >
-              <button type="submit" class="action-btn">조회하기</button>
-            </form>
-            <div id="checkResult" class="result-box">
-              발급받은 CD-Key를 입력하면 해당 프로그램 정보와 활성화 여부를 바로 확인할 수 있습니다.
-            </div>
+    </section>
+
+    <!-- 5. 환불 신청 탭 -->
+    <section class="view-section hidden" id="view-refund">
+      <div class="panel form-wrap">
+        <div class="section-header">
+          <div class="section-eyebrow">REFUND</div>
+          <h2 class="section-title">주문 환불 신청</h2>
+          <ul class="desc-list">
+            <li>미사용 상태의 라이선스 주문을 취소하고 결제 포인트를 돌려받습니다.</li>
+          </ul>
+        </div>
+
+        <div class="empty-state hidden" id="refundLoginNotice">
+          <p style="margin-bottom: 14px;">환불 신청은 로그인한 회원만 이용할 수 있습니다.</p>
+          <button class="btn btn-primary" data-goto="login" type="button">로그인하러 가기</button>
+        </div>
+
+        <form id="refundForm">
+          <div class="form-group">
+            <label class="form-label" for="refundOrderId">주문 번호 (Order ID)</label>
+            <input class="form-input" id="refundOrderId" type="text" placeholder="예: ORD-20261210-0001" required />
           </div>
+          <button class="btn btn-danger btn-full" type="submit">환불 신청하기</button>
+        </form>
+      </div>
 
-          <!-- 3. 정품 인증 (기기 등록) 탭 -->
-          <div id="panel-activate" class="tab-panel" role="tabpanel">
-            <div class="panel-head">
-              <h2>프로그램 정품 인증 (CD-Key 입력)</h2>
-              <p>설치한 프로그램을 선택하고 구매한 CD-Key와 PC 이름을 입력해 사용 권한을 해제하세요.</p>
-            </div>
-            <form id="activateForm" class="form-row">
-              <select id="activateFamilySelect" aria-label="인증할 프로그램 선택">
-                <option value="WORD">퍼스널워드 (Word)</option>
-                <option value="CELL">퍼스널셀 (Cell)</option>
-                <option value="POINT">퍼스널포인트 (Point)</option>
-              </select>
-              <input
-                type="text"
-                id="activateKeyInput"
-                placeholder="XXXX-XXXX-XXXX-XXXX"
-                maxlength="19"
-                required
-              >
-              <input
-                type="text"
-                id="deviceIdInput"
-                placeholder="내 PC 이름 (예: MY-DESKTOP)"
-                required
-              >
-              <button type="submit" class="action-btn">정품 인증</button>
-            </form>
-            <div id="activateResult" class="result-box">
-              다른 프로그램의 키를 입력하거나 이미 타 기기에 등록된 키는 인증이 거부됩니다.
-            </div>
+    </section>
+
+    <!-- 6. 마이페이지 탭 (로그인 전용) -->
+    <section class="view-section hidden" id="view-mypage">
+      <div class="section-header">
+        <div class="section-eyebrow">MY PAGE</div>
+        <h2 class="section-title">마이페이지</h2>
+        <p class="section-desc">내 계정 정보와 보유 포인트, 구매한 CD-Key 내역을 관리합니다.</p>
+      </div>
+
+      <div class="mypage-grid">
+        <div class="panel">
+          <div class="section-eyebrow">ACCOUNT</div>
+          <h3 style="font-size: 18px; margin-bottom: 14px;">내 정보</h3>
+          <div class="result-row">
+            <span class="result-key">이름</span>
+            <span class="result-val" id="myInfoName">-</span>
           </div>
-
-          <!-- 4. 환불 신청 탭 -->
-          <div id="panel-refund" class="tab-panel" role="tabpanel">
-            <div class="panel-head">
-              <h2>주문 취소 및 환불</h2>
-              <p>환불이 완료되면 결제 금액은 포인트로 반환되며 발급된 CD-Key는 즉시 사용 중지됩니다.</p>
-            </div>
-            <form id="refundForm" class="form-row">
-              <input
-                type="text"
-                id="refundOrderInput"
-                placeholder="주문 번호 입력 (예: ORD-20261209-0001)"
-                required
-              >
-              <button type="submit" class="action-btn danger">환불 신청</button>
-            </form>
-            <div id="refundResult" class="result-box">
-              구매 시 발급된 주문 번호를 입력하거나, 오른쪽 보관함에서 [환불]을 눌러 바로 신청하세요.
-            </div>
+          <div class="result-row">
+            <span class="result-key">아이디</span>
+            <span class="result-val" id="myInfoUsername">-</span>
+          </div>
+          <div class="result-row">
+            <span class="result-key">연락처</span>
+            <span class="result-val" id="myInfoPhone">-</span>
           </div>
         </div>
-      </section>
 
-      <!-- 우측: 내 라이선스 보관함 + 이용 안내 -->
-      <aside class="sidebar">
-        <section class="side-card">
-          <div class="side-title">
-            <span>내 라이선스 보관함</span>
-            <span id="vaultCount" class="count-badge">0개</span>
+        <div class="panel">
+          <div class="section-eyebrow">WALLET</div>
+          <h3 style="font-size: 18px;">보유 포인트</h3>
+          <div class="wallet-balance" id="myBalance">₩0</div>
+          <div class="charge-row">
+            <button class="btn btn-amber" data-charge="10000" type="button">+ ₩10,000</button>
+            <button class="btn btn-amber" data-charge="50000" type="button">+ ₩50,000</button>
+            <button class="btn btn-amber" data-charge="100000" type="button">+ ₩100,000</button>
           </div>
-          <div id="vaultList" class="vault-list">
-            <div class="vault-empty">
-              아직 구매한 라이선스가 없습니다.<br>
-              오피스 제품을 구매하면<br>
-              여기에 CD-Key가 자동 보관됩니다.
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="section-eyebrow">MY LICENSES</div>
+        <h3 style="font-size: 18px;">내 라이선스 보관함</h3>
+        <div class="key-list" id="myKeyList">
+          <div class="empty-state">
+            아직 구매한 라이선스가 없습니다. 스토어에서 오피스 제품을 구매하면 여기에 CD-Key가 표시됩니다.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. 로그인 전용 화면 -->
+    <section class="view-section hidden" id="view-login">
+      <div class="panel form-wrap">
+        <div class="section-header">
+          <div class="section-eyebrow">SIGN IN</div>
+          <h2 class="section-title">로그인</h2>
+          <ul class="desc-list">
+            <li>퍼스널 오피스 계정으로 로그인하고 포인트 충전과 상품 구매를 이용하세요.</li>
+          </ul>
+        </div>
+
+        <form id="loginForm">
+          <div class="form-group">
+            <label class="form-label" for="loginUsername">아이디</label>
+            <input class="form-input" id="loginUsername" type="text" placeholder="아이디 입력" autocomplete="username"
+              required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="loginPassword">비밀번호</label>
+            <input class="form-input" id="loginPassword" type="password" placeholder="비밀번호 입력"
+              autocomplete="current-password" required />
+          </div>
+          <button class="btn btn-primary btn-full" type="submit">로그인</button>
+        </form>
+
+        <div class="form-footer">
+          아직 계정이 없으신가요?
+          <button class="link-btn" data-goto="signup" type="button">회원가입</button>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 8. 회원가입 전용 화면 -->
+    <section class="view-section hidden" id="view-signup">
+      <div class="panel form-wrap-wide">
+        <div class="section-header">
+          <div class="section-eyebrow">SIGN UP</div>
+          <h2 class="section-title">회원가입</h2>
+          <ul class="desc-list">
+            <li>아래 정보를 입력해 새 계정을 만드세요.</li>
+          </ul>
+        </div>
+
+        <form id="signupForm">
+          <div class="signup-grid">
+            <!-- 왼쪽 열: 계정 정보 -->
+            <div class="signup-col">
+              <div class="form-group">
+                <label class="form-label" for="signupUsername">아이디</label>
+                <div class="input-with-btn">
+                  <input class="form-input" id="signupUsername" type="text" placeholder="영문, 숫자 조합" autocomplete="username" required />
+                  <button class="btn btn-outline" id="checkUsernameBtn" type="button">중복확인</button>
+                </div>
+                <div class="check-msg" id="usernameCheckMsg"></div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="signupPassword">비밀번호</label>
+                <input class="form-input" id="signupPassword" type="password" placeholder="비밀번호 입력" autocomplete="one-time-code" required />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="signupPasswordConfirm">비밀번호 확인</label>
+                <input class="form-input" id="signupPasswordConfirm" type="password" placeholder="비밀번호 다시 입력" autocomplete="one-time-code" required />
+              </div>
+            </div>
+
+            <!-- 오른쪽 열: 개인 정보 -->
+            <div class="signup-col">
+              <div class="form-group">
+                <label class="form-label" for="signupName">이름</label>
+                <input class="form-input" id="signupName" type="text" placeholder="홍길동" required />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">생년월일</label>
+                <div class="date-row">
+                  <select class="form-select" id="signupBirthYear" required>
+                    <option value="">연도</option>
+                  </select>
+                  <select class="form-select" id="signupBirthMonth" required>
+                    <option value="">월</option>
+                  </select>
+                  <select class="form-select" id="signupBirthDay" required>
+                    <option value="">일</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">연락처</label>
+                <div class="phone-row">
+                  <input class="form-input" id="signupPhone1" type="text" inputmode="numeric" maxlength="3" value="010" required />
+                  <span class="phone-dash">-</span>
+                  <input class="form-input" id="signupPhone2" type="text" inputmode="numeric" maxlength="4" placeholder="1234" required />
+                  <span class="phone-dash">-</span>
+                  <input class="form-input" id="signupPhone3" type="text" inputmode="numeric" maxlength="4" placeholder="5678" required />
+                </div>
+                <div class="form-hint">1개의 연락처로 1개의 계정만 가입할 수 있습니다.</div>
+              </div>
             </div>
           </div>
-        </section>
 
-        <section class="side-card">
-          <div class="side-title">
-            <span>정품 인증 안내</span>
-          </div>
-          <ol class="guide-steps">
-            <li>
-              <span class="step-num">1</span>
-              <div>
-                <strong>제품군 · 에디션 구매</strong>
-                퍼스널워드, 셀, 포인트 중 필요한 프로그램과 등급을 선택해 결제합니다.
-              </div>
-            </li>
-            <li>
-              <span class="step-num">2</span>
-              <div>
-                <strong>프로그램별 CD-Key 인증</strong>
-                [정품 인증] 탭에서 설치한 프로그램을 고르고 CD-Key와 PC 이름을 입력합니다.
-              </div>
-            </li>
-            <li>
-              <span class="step-num">3</span>
-              <div>
-                <strong>안전한 라이선스 회수</strong>
-                환불 시 포인트가 복구되며 해당 CD-Key는 즉시 인증 불가 상태로 전환됩니다.
-              </div>
-            </li>
-          </ol>
-        </section>
-      </aside>
-    </div>
+          <button class="btn btn-primary btn-full" type="submit">가입하기</button>
+        </form>
+
+        <div class="form-footer">
+          이미 계정이 있으신가요?
+          <button class="link-btn" data-goto="login" type="button">로그인</button>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div class="toast" id="toast"></div>
 
   <script>
-    // 로컬 미리보기(file:// 또는 Live Server 5500)는 VM으로, 배포(Nginx/도메인) 후에는 현재 주소로 자동 연결
-    const isLocalPreview =
-      window.location.protocol === 'file:' || window.location.port === '5500';
-    const API_BASE_URL = isLocalPreview ? 'http://192.168.70.100:8080' : '';
-
-    const FAMILY_LABELS = {
-      WORD: '퍼스널워드',
-      CELL: '퍼스널셀',
-      POINT: '퍼스널포인트'
-    };
-
     const DEFAULT_PRODUCTS = [
-      // 퍼스널워드 (WORD)
-      {
-        code: 'WORD-STD',
-        family: 'WORD',
-        tier: 'STANDARD',
-        tagClass: '',
-        name: '퍼스널워드 Standard',
-        price: 19000,
-        stock: 30,
-        max_stock: 30,
-        specs: ['문서 작성 · PDF 내보내기', '개인용 PC 1대 정품 등록', '기본 서식 템플릿 50종']
-      },
-      {
-        code: 'WORD-PRO',
-        family: 'WORD',
-        tier: 'PRO',
-        tagClass: 'pro',
-        featured: true,
-        name: '퍼스널워드 Pro',
-        price: 49000,
-        stock: 15,
-        max_stock: 20,
-        specs: ['고급 문서 비교 · 변경 추적', '맞춤법 · 문체 자동 교정', '기기 이전 및 재인증 지원']
-      },
-      {
-        code: 'WORD-ENT',
-        family: 'WORD',
-        tier: 'ENTERPRISE',
-        tagClass: 'ent',
-        name: '퍼스널워드 Enterprise',
-        price: 119000,
-        stock: 5,
-        max_stock: 10,
-        specs: ['문서 DRM 암호화 · 워터마크', '전자결재 양식 · 매크로 지원', '기업 전용 감사 이력 관리']
-      },
-      // 퍼스널셀 (CELL)
-      {
-        code: 'CELL-STD',
-        family: 'CELL',
-        tier: 'STANDARD',
-        tagClass: '',
-        name: '퍼스널셀 Standard',
-        price: 24000,
-        stock: 25,
-        max_stock: 30,
-        specs: ['기본 함수 · 차트 시각화', '개인용 PC 1대 정품 등록', 'CSV · XLSX 호환 편집']
-      },
-      {
-        code: 'CELL-PRO',
-        family: 'CELL',
-        tier: 'PRO',
-        tagClass: 'pro',
-        featured: true,
-        name: '퍼스널셀 Pro',
-        price: 59000,
-        stock: 12,
-        max_stock: 20,
-        specs: ['대용량 피벗 테이블 · 고급 통계', '자동화 스크립트 매크로', '기기 이전 및 재인증 지원']
-      },
-      {
-        code: 'CELL-ENT',
-        family: 'CELL',
-        tier: 'ENTERPRISE',
-        tagClass: 'ent',
-        name: '퍼스널셀 Enterprise',
-        price: 139000,
-        stock: 4,
-        max_stock: 10,
-        specs: ['외부 DB 실시간 쿼리 연동', '금융 · 회계 전용 감사 추적', '기업 전용 라이선스 관리']
-      },
-      // 퍼스널포인트 (POINT)
-      {
-        code: 'POINT-STD',
-        family: 'POINT',
-        tier: 'STANDARD',
-        tagClass: '',
-        name: '퍼스널포인트 Standard',
-        price: 19000,
-        stock: 28,
-        max_stock: 30,
-        specs: ['슬라이드 제작 · 발표자 도구', '개인용 PC 1대 정품 등록', '기본 디자인 테마 40종']
-      },
-      {
-        code: 'POINT-PRO',
-        family: 'POINT',
-        tier: 'PRO',
-        tagClass: 'pro',
-        featured: true,
-        name: '퍼스널포인트 Pro',
-        price: 49000,
-        stock: 14,
-        max_stock: 20,
-        specs: ['고급 모션 애니메이션 · 4K 내보내기', '프로 디자이너 템플릿 300종', '기기 이전 및 재인증 지원']
-      },
-      {
-        code: 'POINT-ENT',
-        family: 'POINT',
-        tier: 'ENTERPRISE',
-        tagClass: 'ent',
-        name: '퍼스널포인트 Enterprise',
-        price: 119000,
-        stock: 6,
-        max_stock: 10,
-        specs: ['사내 브랜드 가이드 일괄 잠금', '보안 발표 모드 · 화면 캡처 방지', '기업 전용 라이선스 관리']
-      }
+      { code: "WORD-STD", family: "WORD", tier: "STD", name: "퍼스널워드 Standard", price: 19000, stock: 30, features: ["문서 작성 · PDF 내보내기", "개인용 정품 라이선스", "기본 서식 템플릿 50종"] },
+      { code: "WORD-PRO", family: "WORD", tier: "PRO", name: "퍼스널워드 Pro", price: 49000, stock: 15, features: ["고급 문서 비교 · 변경 추적", "맞춤법 · 문체 자동 교정", "업무용 고급 템플릿 200종"] },
+      { code: "WORD-ENT", family: "WORD", tier: "ENT", name: "퍼스널워드 Enterprise", price: 119000, stock: 5, features: ["문서 DRM 암호화 · 워터마크", "전자결재 양식 · 매크로 지원", "기업 전용 감사 이력 관리"] },
+      { code: "CELL-STD", family: "CELL", tier: "STD", name: "퍼스널셀 Standard", price: 24000, stock: 30, features: ["기본 수식 · 차트 작성", "CSV · XLSX 호환 지원", "개인용 재무 서식 제공"] },
+      { code: "CELL-PRO", family: "CELL", tier: "PRO", name: "퍼스널셀 Pro", price: 59000, stock: 15, features: ["피벗 테이블 · 고급 데이터 분석", "대용량 시트 고속 처리", "자동화 매크로 편집기"] },
+      { code: "CELL-ENT", family: "CELL", tier: "ENT", name: "퍼스널셀 Enterprise", price: 139000, stock: 5, features: ["외부 DB 연동 · 실시간 집계", "시트 권한 제어 · 암호화", "기업용 감사 로그 지원"] },
+      { code: "POINT-STD", family: "POINT", tier: "STD", name: "퍼스널포인트 Standard", price: 19000, stock: 30, features: ["슬라이드 제작 · PDF 변환", "기본 테마 40종 제공", "발표자 노트 모드"] },
+      { code: "POINT-PRO", family: "POINT", tier: "PRO", name: "퍼스널포인트 Pro", price: 49000, stock: 15, features: ["고급 화면 전환 · 애니메이션", "영상 내보내기(Full HD)", "디자이너 추천 레이아웃"] },
+      { code: "POINT-ENT", family: "POINT", tier: "ENT", name: "퍼스널포인트 Enterprise", price: 119000, stock: 5, features: ["브랜드 디자인 시스템 고정", "발표 파일 DRM 보호", "기업 전용 협업 템플릿"] }
     ];
 
-    let allProducts = [...DEFAULT_PRODUCTS];
-    let selectedFamily = 'WORD';
-    const myVault = [];
+    const state = {
+      user: null,
+      activeTab: "home",
+      selectedFamily: "WORD",
+      products: DEFAULT_PRODUCTS,
+      balance: 0,
+      myKeys: [],
+      activatedProduct: null
+    };
+
     let toastTimer = null;
 
-    function formatWon(num) {
-      return '₩' + Number(num || 0).toLocaleString('ko-KR');
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
+    function showToast(message, type = "") {
+      const el = document.getElementById("toast");
+      el.textContent = message;
+      el.className = "toast show " + type;
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+      toastTimer = setTimeout(() => {
+        el.className = "toast";
+      }, 3000);
     }
 
-    async function copyText(text) {
-      try {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(text);
-        } else {
-          const temp = document.createElement('textarea');
-          temp.value = text;
-          temp.style.position = 'fixed';
-          temp.style.opacity = '0';
-          document.body.appendChild(temp);
-          temp.select();
-          document.execCommand('copy');
-          document.body.removeChild(temp);
-        }
-        showToast('라이선스 키가 복사되었습니다.');
-      } catch (_) {
-        showToast('복사에 실패했습니다. 직접 선택해 복사해 주세요.');
-      }
+    function formatWon(amount) {
+      return "₩" + Number(amount || 0).toLocaleString("ko-KR");
     }
 
     function generateIdempotencyKey() {
-      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      if (window.crypto && typeof window.crypto.randomUUID === "function") {
         return window.crypto.randomUUID();
       }
-      return 'idem-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+      return "ord-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
     }
 
-    // 메인 탭 전환
-    const tabButtons = document.querySelectorAll('.tab-btn');
-    const tabPanels = document.querySelectorAll('.tab-panel');
-
-    function switchTab(targetName) {
-      tabButtons.forEach((btn) => {
-        const isActive = btn.dataset.tab === targetName;
-        btn.classList.toggle('active', isActive);
-        btn.setAttribute('aria-selected', String(isActive));
-      });
-      tabPanels.forEach((panel) => {
-        panel.classList.toggle('active', panel.id === `panel-${targetName}`);
-      });
+    async function apiRequest(url, options = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
+      const res = await fetch(url, Object.assign({ credentials: "same-origin" }, options, { headers }));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "요청 처리 중 오류가 발생했습니다. (" + res.status + ")");
+      }
+      return data;
     }
 
-    tabButtons.forEach((btn) => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
+    /* 탭 및 화면 전환 */
+    function switchView(viewName) {
+      if (viewName === "mypage" && !state.user) {
+        showToast("로그인이 필요한 화면입니다.", "error");
+        viewName = "login";
+      }
 
-    // 제품군 전환 (퍼스널워드 / 퍼스널셀 / 퍼스널포인트)
-    const familyButtons = document.querySelectorAll('.family-btn');
-    familyButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        selectedFamily = btn.dataset.family;
-        familyButtons.forEach((b) => b.classList.toggle('active', b.dataset.family === selectedFamily));
-        renderProducts();
+      state.activeTab = viewName;
+
+      document.querySelectorAll(".view-section").forEach((sec) => {
+        sec.classList.toggle("hidden", sec.id !== "view-" + viewName);
       });
-    });
 
-    // 결과 카드 렌더링
-    function renderMessage(element, isSuccess, title, details = [], actionButtonsHtml = '') {
-      element.className = `result-box ${isSuccess ? 'success' : 'error'}`;
-      const detailsHtml = details.length > 0
-        ? `<div class="detail-list">
-            ${details.map((d) => `
-              <div class="detail-item">
-                <span class="dk">${escapeHtml(d.label)}</span>
-                <span class="dv">${escapeHtml(d.value)}</span>
+      document.querySelectorAll(".nav-tab").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.tab === viewName);
+      });
+
+      if (viewName === "refund") {
+        renderRefundView();
+      }
+      if (viewName === "mypage") {
+        renderMyPage();
+        loadWallet();
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    /* 로그인 상태 UI 반영 */
+    function renderAuthUI() {
+      const isLoggedIn = Boolean(state.user);
+
+      document.getElementById("guestActions").classList.toggle("hidden", isLoggedIn);
+      document.getElementById("userActions").classList.toggle("hidden", !isLoggedIn);
+      document.getElementById("mypageTabBtn").classList.toggle("hidden", !isLoggedIn);
+
+      if (isLoggedIn) {
+        document.getElementById("headerUserName").textContent = (state.user.name || state.user.username) + "님";
+      }
+
+      renderRefundView();
+      renderMyPage();
+    }
+
+    function renderRefundView() {
+      const isLoggedIn = Boolean(state.user);
+      document.getElementById("refundLoginNotice").classList.toggle("hidden", isLoggedIn);
+      document.getElementById("refundForm").classList.toggle("hidden", !isLoggedIn);
+    }
+
+    /* 스토어 렌더링 */
+    function renderProducts() {
+      const grid = document.getElementById("productGrid");
+      const list = state.products.filter((p) => p.family === state.selectedFamily);
+
+      grid.innerHTML = list.map((p) => {
+        const tierLabel = p.tier === "STD" ? "STANDARD" : p.tier === "PRO" ? "PRO" : "ENTERPRISE";
+        const stockClass = p.stock <= 0 ? "soldout" : p.stock <= 5 ? "low" : "";
+        const stockText = p.stock <= 0 ? "품절" : "잔여 " + p.stock + "개";
+        const featureHtml = (p.features || []).map((f) => "<li>" + f + "</li>").join("");
+
+        return `
+          <article class="product-card">
+            <div>
+              <div class="product-top">
+                <span class="tier-badge ${p.tier}">${tierLabel}</span>
+                <span class="stock-text ${stockClass}">${stockText}</span>
               </div>
-            `).join('')}
-          </div>`
-        : '';
-
-      element.innerHTML = `
-        <div class="result-title">${escapeHtml(title)}</div>
-        ${detailsHtml}
-        ${actionButtonsHtml}
-      `;
+              <h3 class="product-name">${p.name}</h3>
+              <div class="product-price">${formatWon(p.price)}</div>
+              <ul class="feature-list">${featureHtml}</ul>
+            </div>
+            <button class="btn btn-primary btn-full buy-btn" data-code="${p.code}" type="button" ${p.stock <= 0 ? "disabled" : ""}>
+              ${p.stock <= 0 ? "품절" : "구매하기"}
+            </button>
+          </article>
+        `;
+      }).join("");
     }
 
-    // 내 라이선스 보관함 렌더링
-    function renderVault() {
-      const container = document.getElementById('vaultList');
-      document.getElementById('vaultCount').textContent = `${myVault.length}개`;
+    /* 마이페이지 렌더링 */
+    function renderMyPage() {
+      if (!state.user) return;
+      document.getElementById("myInfoName").textContent = state.user.name || "-";
+      document.getElementById("myInfoUsername").textContent = state.user.username || "-";
+      document.getElementById("myInfoPhone").textContent = state.user.phone || "-";
+      document.getElementById("myBalance").textContent = formatWon(state.balance);
 
-      if (myVault.length === 0) {
-        container.innerHTML = `
-          <div class="vault-empty">
-            아직 구매한 라이선스가 없습니다.<br>
-            오피스 제품을 구매하면<br>
-            여기에 CD-Key가 자동 보관됩니다.
-          </div>
-        `;
+      const listEl = document.getElementById("myKeyList");
+      if (!state.myKeys.length) {
+        listEl.innerHTML = `<div class="empty-state">아직 구매한 라이선스가 없습니다. 스토어에서 오피스 제품을 구매하면 여기에 CD-Key가 표시됩니다.</div>`;
         return;
       }
 
-      const statusTextMap = {
-        UNUSED: '미인증',
-        ACTIVATED: '인증 완료',
-        REVOKED: '환불됨'
-      };
-
-      container.innerHTML = myVault.map((item, idx) => `
-        <div class="vault-item">
-          <div class="vault-top">
-            <span class="vault-prod">${escapeHtml(item.product)}</span>
-            <span class="vault-status ${item.status === 'REVOKED' ? 'revoked' : ''}">
-              ${escapeHtml(statusTextMap[item.status] || item.status)}
-            </span>
+      listEl.innerHTML = state.myKeys.map((item) => `
+        <div class="key-item">
+          <div>
+            <div style="font-weight: 700;">${item.product_name} <span class="status-badge ${item.status || "UNUSED"}">${item.status || "UNUSED"}</span></div>
+            <div class="key-code">${item.key}</div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">주문번호: ${item.order_id}</div>
           </div>
-          <div class="vault-key">${escapeHtml(item.key)}</div>
-          <div class="vault-order">주문번호: ${escapeHtml(item.orderId)}</div>
-          <div class="vault-actions">
-            <button type="button" data-action="copy" data-idx="${idx}">키 복사</button>
-            <button type="button" data-action="activate" data-idx="${idx}">정품 인증</button>
-            <button type="button" data-action="refund" data-idx="${idx}">환불</button>
+          <div style="display: flex; gap: 8px;">
+            <button class="btn btn-outline copy-key-btn" data-key="${item.key}" type="button">키 복사</button>
+            <button class="btn btn-primary goto-activate-btn" data-family="${item.product_family}" data-key="${item.key}" type="button">정품 인증</button>
           </div>
         </div>
-      `).join('');
+      `).join("");
     }
 
-    document.getElementById('vaultList').addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-action]');
-      if (!btn) return;
-      const item = myVault[Number(btn.dataset.idx)];
-      if (!item) return;
+    /* 다운로드 박스 상태 갱신 */
+    function updateDownloadBox(productInfo) {
+      state.activatedProduct = productInfo;
+      const box = document.getElementById("downloadBox");
+      const title = document.getElementById("downloadTitle");
+      const desc = document.getElementById("downloadDesc");
+      const btn = document.getElementById("downloadBtn");
 
-      if (btn.dataset.action === 'copy') {
-        copyText(item.key);
-      } else if (btn.dataset.action === 'activate') {
-        if (item.family) {
-          document.getElementById('activateFamilySelect').value = item.family;
+      if (!productInfo) {
+        box.classList.remove("ready");
+        title.textContent = "설치 파일 다운로드 대기 중";
+        desc.textContent = "CD-Key 정품 인증을 완료하면 해당 프로그램 다운로드 버튼이 활성화됩니다.";
+        btn.disabled = true;
+        btn.textContent = "다운로드";
+        return;
+      }
+
+      box.classList.add("ready");
+      title.textContent = productInfo.product_name + " 인증 완료";
+      desc.textContent = "정품 라이선스가 확인되었습니다. 아래 버튼을 눌러 설치 파일을 내려받을 수 있습니다.";
+      btn.disabled = false;
+      btn.textContent = productInfo.product_name + " 다운로드";
+    }
+
+    /* 서버 API 호출 함수들 */
+    async function checkAuth() {
+      try {
+        const data = await apiRequest("/api/auth/me", { method: "GET" });
+        state.user = data.user || data;
+        renderAuthUI();
+        await loadWallet();
+      } catch (_) {
+        state.user = null;
+        renderAuthUI();
+      }
+    }
+
+    async function loadWallet() {
+      try {
+        const data = await apiRequest("/api/wallet", { method: "GET" });
+        state.balance = data.balance || 0;
+        document.getElementById("myBalance").textContent = formatWon(state.balance);
+      } catch (_) { }
+    }
+
+    async function loadProducts() {
+      try {
+        const data = await apiRequest("/api/products", { method: "GET" });
+        if (Array.isArray(data.products) && data.products.length > 0) {
+          state.products = data.products;
         }
-        document.getElementById('activateKeyInput').value = item.key;
-        switchTab('activate');
-      } else if (btn.dataset.action === 'refund') {
-        document.getElementById('refundOrderInput').value = item.orderId;
-        switchTab('refund');
+      } catch (_) {
+        // 상품 API 구현 전에는 기본 상품 목록으로 화면 유지
+      }
+      renderProducts();
+    }
+
+    /* 이벤트 연결 */
+    document.getElementById("brandHomeBtn").addEventListener("click", () => switchView("home"));
+    document.getElementById("goLoginBtn").addEventListener("click", () => switchView("login"));
+    document.getElementById("goSignupBtn").addEventListener("click", () => switchView("signup"));
+
+    document.getElementById("mainNav").addEventListener("click", (e) => {
+      const btn = e.target.closest(".nav-tab");
+      if (!btn) return;
+      switchView(btn.dataset.tab);
+    });
+
+    document.body.addEventListener("click", (e) => {
+      const gotoBtn = e.target.closest("[data-goto]");
+      if (gotoBtn) {
+        switchView(gotoBtn.dataset.goto);
       }
     });
 
-    // 선택된 제품군의 3개 에디션 렌더링
-    function renderProducts() {
-      const grid = document.getElementById('productGrid');
-      const filtered = allProducts.filter((p) => p.family === selectedFamily);
+    document.getElementById("familySelector").addEventListener("click", (e) => {
+      const btn = e.target.closest(".family-btn");
+      if (!btn) return;
+      state.selectedFamily = btn.dataset.family;
+      document.querySelectorAll(".family-btn").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      renderProducts();
+    });
 
-      grid.innerHTML = filtered.map((p) => {
-        const tier = p.tier || 'STANDARD';
-        const tagClass = p.tagClass ?? (tier === 'PRO' ? 'pro' : (tier === 'ENTERPRISE' ? 'ent' : ''));
-        const isFeatured = p.featured ?? (tier === 'PRO');
-        const max = p.max_stock || p.maxStock || Math.max(p.stock, 1);
-        const pct = Math.max(0, Math.min(100, Math.round((p.stock / max) * 100)));
-        const stockClass = p.stock === 0 ? 'out' : (p.stock <= 5 ? 'low' : '');
-        const stockLabel = p.stock === 0 ? '품절' : `잔여 ${p.stock}개`;
-        const specs = (p.specs || []).map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+    /* 상품 구매 */
+    document.getElementById("productGrid").addEventListener("click", async (e) => {
+      const btn = e.target.closest(".buy-btn");
+      if (!btn) return;
 
-        return `
-          <article class="product-card ${isFeatured ? 'featured' : ''}">
-            <div>
-              <div class="tier-row">
-                <span class="tier-tag ${escapeHtml(tagClass)}">${escapeHtml(tier)}</span>
-                <span class="stock-text ${stockClass}">${stockLabel}</span>
-              </div>
-              <h3>${escapeHtml(p.name)}</h3>
-              <div class="product-price">${formatWon(p.price)}</div>
-              <ul class="product-specs">${specs}</ul>
-            </div>
-            <div>
-              <div class="stock-bar">
-                <div class="stock-fill" style="width: ${pct}%;"></div>
-              </div>
-              <button
-                type="button"
-                class="buy-btn"
-                data-code="${escapeHtml(p.code)}"
-                ${p.stock === 0 ? 'disabled' : ''}
-              >
-                ${p.stock === 0 ? '품절' : '구매하기'}
-              </button>
-            </div>
-          </article>
+      if (!state.user) {
+        showToast("상품을 구매하려면 먼저 로그인해 주세요.", "error");
+        switchView("login");
+        return;
+      }
+
+      const productCode = btn.dataset.code;
+      btn.disabled = true;
+      try {
+        const data = await apiRequest("/api/orders", {
+          method: "POST",
+          headers: { "Idempotency-Key": generateIdempotencyKey() },
+          body: JSON.stringify({ product_code: productCode })
+        });
+        state.balance = data.remaining_balance;
+        state.myKeys.unshift({
+          order_id: data.order_id,
+          key: data.key,
+          product_family: data.product_family,
+          product_name: data.product_name,
+          status: "UNUSED"
+        });
+        showToast(data.product_name + " 구매 완료! 마이페이지에서 CD-Key를 확인하세요.", "success");
+        loadProducts();
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    /* 포인트 충전 (마이페이지) */
+    document.getElementById("view-mypage").addEventListener("click", async (e) => {
+      const chargeBtn = e.target.closest("[data-charge]");
+      if (chargeBtn) {
+        const amount = Number(chargeBtn.dataset.charge);
+        try {
+          const data = await apiRequest("/api/wallet/charge", {
+            method: "POST",
+            body: JSON.stringify({ amount })
+          });
+          state.balance = data.balance;
+          document.getElementById("myBalance").textContent = formatWon(state.balance);
+          showToast(formatWon(amount) + " 충전 완료", "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+        return;
+      }
+
+      const copyBtn = e.target.closest(".copy-key-btn");
+      if (copyBtn) {
+        navigator.clipboard?.writeText(copyBtn.dataset.key);
+        showToast("CD-Key를 복사했습니다.", "success");
+        return;
+      }
+
+      const activateBtn = e.target.closest(".goto-activate-btn");
+      if (activateBtn) {
+        document.getElementById("activateFamily").value = activateBtn.dataset.family;
+        document.getElementById("activateKeyInput").value = activateBtn.dataset.key;
+        switchView("activate");
+      }
+    });
+
+    /* 라이선스 조회 */
+    document.getElementById("lookupForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const key = document.getElementById("lookupKeyInput").value.trim();
+      if (!key) return;
+
+      const box = document.getElementById("lookupResult");
+      try {
+        const data = await apiRequest("/api/keys/status?key=" + encodeURIComponent(key), { method: "GET" });
+        box.classList.remove("hidden");
+        box.innerHTML = `
+          <div class="result-row"><span class="result-key">CD-Key</span><span class="result-val">${data.key}</span></div>
+          <div class="result-row"><span class="result-key">제품명</span><span class="result-val">${data.product_name}</span></div>
+          <div class="result-row"><span class="result-key">제품군 / 등급</span><span class="result-val">${data.product_family} / ${data.tier}</span></div>
+          <div class="result-row"><span class="result-key">현재 상태</span><span class="status-badge ${data.status}">${data.status}</span></div>
         `;
-      }).join('');
+      } catch (err) {
+        box.classList.add("hidden");
+        showToast(err.message, "error");
+      }
+    });
 
-      grid.querySelectorAll('.buy-btn').forEach((btn) => {
-        btn.addEventListener('click', () => handlePurchase(btn.dataset.code));
+    /* 정품 인증 -> 다운로드 버튼 활성화 */
+    document.getElementById("activateForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const productFamily = document.getElementById("activateFamily").value;
+      const key = document.getElementById("activateKeyInput").value.trim();
+      if (!key) return;
+
+      try {
+        const data = await apiRequest("/api/keys/activate", {
+          method: "POST",
+          body: JSON.stringify({ product_family: productFamily, key })
+        });
+        updateDownloadBox({
+          product_family: data.product_family || productFamily,
+          product_name: data.product_name || productFamily + " 오피스"
+        });
+        showToast("정품 인증이 완료되었습니다. 다운로드 버튼이 활성화되었습니다.", "success");
+      } catch (err) {
+        updateDownloadBox(null);
+        showToast(err.message, "error");
+      }
+    });
+
+    document.getElementById("downloadBtn").addEventListener("click", () => {
+      if (!state.activatedProduct) return;
+      showToast(state.activatedProduct.product_name + " 설치 파일 다운로드를 시작합니다. (화면 동작 확인용)", "success");
+    });
+
+    /* 환불 신청 */
+    document.getElementById("refundForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const orderId = document.getElementById("refundOrderId").value.trim();
+      if (!orderId) return;
+
+      try {
+        const data = await apiRequest("/api/orders/refund", {
+          method: "POST",
+          body: JSON.stringify({ order_id: orderId })
+        });
+        state.balance = data.remaining_balance;
+        document.getElementById("refundOrderId").value = "";
+        showToast("환불이 완료되어 포인트가 복구되었습니다.", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    /* 로그인 */
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("loginUsername").value.trim();
+      const password = document.getElementById("loginPassword").value;
+
+      try {
+        const data = await apiRequest("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username, password })
+        });
+        state.user = data.user || { username, name: data.name || username };
+        document.getElementById("loginForm").reset();
+        renderAuthUI();
+        await loadWallet();
+        showToast("로그인되었습니다.", "success");
+        switchView("home");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    /* 회원가입 보조 기능: 생년월일 드롭다운, 연락처 3칸, 아이디 중복확인 */
+    let verifiedUsername = "";
+
+    function initBirthDateSelectors() {
+      const yearEl = document.getElementById("signupBirthYear");
+      const monthEl = document.getElementById("signupBirthMonth");
+      const dayEl = document.getElementById("signupBirthDay");
+      const currentYear = new Date().getFullYear();
+
+      for (let y = currentYear; y >= 1920; y--) {
+        yearEl.add(new Option(y + "년", String(y)));
+      }
+      for (let m = 1; m <= 12; m++) {
+        monthEl.add(new Option(m + "월", String(m).padStart(2, "0")));
+      }
+
+      function updateDays() {
+        const y = Number(yearEl.value) || 2000;
+        const m = Number(monthEl.value) || 1;
+        const maxDay = new Date(y, m, 0).getDate();
+        const prevDay = dayEl.value;
+
+        dayEl.innerHTML = '<option value="">일</option>';
+        for (let d = 1; d <= maxDay; d++) {
+          const val = String(d).padStart(2, "0");
+          dayEl.add(new Option(d + "일", val));
+        }
+        if (prevDay && Number(prevDay) <= maxDay) {
+          dayEl.value = prevDay;
+        }
+      }
+
+      yearEl.addEventListener("change", updateDays);
+      monthEl.addEventListener("change", updateDays);
+      updateDays();
+    }
+
+    function initPhoneInputs() {
+      const inputs = [
+        document.getElementById("signupPhone1"),
+        document.getElementById("signupPhone2"),
+        document.getElementById("signupPhone3")
+      ];
+
+      inputs.forEach((input, idx) => {
+        input.addEventListener("input", () => {
+          input.value = input.value.replace(/\D/g, "");
+          if (input.value.length >= input.maxLength && inputs[idx + 1]) {
+            inputs[idx + 1].focus();
+          }
+        });
       });
     }
 
-    // 백엔드와 상품/잔액 동기화
-    async function syncInitialData() {
-      renderProducts();
-      try {
-        const [prodRes, walletRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/products`),
-          fetch(`${API_BASE_URL}/api/wallet`)
-        ]);
-        if (prodRes.ok) {
-          const prodData = await prodRes.json();
-          if (Array.isArray(prodData.products) && prodData.products.length > 0) {
-            allProducts = prodData.products;
-            renderProducts();
-          }
-        }
-        if (walletRes.ok) {
-          const walletData = await walletRes.json();
-          if (typeof walletData.balance === 'number') {
-            document.getElementById('creditBalance').textContent = formatWon(walletData.balance);
-          }
-        }
-      } catch (_) {
-        // 서버 미실행 시 기본 오피스 제품군 미리보기 유지
-      }
-    }
+    document.getElementById("signupUsername").addEventListener("input", () => {
+      verifiedUsername = "";
+      const msgEl = document.getElementById("usernameCheckMsg");
+      msgEl.textContent = "";
+      msgEl.className = "check-msg";
+    });
 
-    // 포인트 충전
-    document.getElementById('chargeBtn').addEventListener('click', async () => {
+    document.getElementById("checkUsernameBtn").addEventListener("click", async () => {
+      const username = document.getElementById("signupUsername").value.trim();
+      const msgEl = document.getElementById("usernameCheckMsg");
+
+      if (!username) {
+        msgEl.textContent = "아이디를 먼저 입력해 주세요.";
+        msgEl.className = "check-msg fail";
+        return;
+      }
+
       try {
-        const res = await fetch(`${API_BASE_URL}/api/wallet/charge`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount: 50000 })
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          showToast(data.error || '포인트 충전에 실패했습니다.');
-          return;
+        const data = await apiRequest(
+          "/api/auth/check-username?username=" + encodeURIComponent(username),
+          { method: "GET" }
+        );
+        if (data.available) {
+          verifiedUsername = username;
+          msgEl.textContent = "사용 가능한 아이디입니다.";
+          msgEl.className = "check-msg ok";
+        } else {
+          verifiedUsername = "";
+          msgEl.textContent = data.message || "이미 사용 중인 아이디입니다.";
+          msgEl.className = "check-msg fail";
         }
-        document.getElementById('creditBalance').textContent = formatWon(data.balance);
-        showToast(`₩50,000 충전 완료 (보유 포인트: ${formatWon(data.balance)})`);
-      } catch (_) {
-        showToast('현재 결제 서버에 연결할 수 없습니다.');
+      } catch (err) {
+        verifiedUsername = "";
+        msgEl.textContent = err.message;
+        msgEl.className = "check-msg fail";
       }
     });
 
-    // 상품 구매
-    async function handlePurchase(productCode) {
-      const resultBox = document.getElementById('storeResult');
-      const idempotencyKey = generateIdempotencyKey();
-
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/orders`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Idempotency-Key': idempotencyKey
-          },
-          body: JSON.stringify({ product_code: productCode })
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          renderMessage(resultBox, false, data.error || '구매를 완료할 수 없습니다.');
-          return;
-        }
-
-        if (typeof data.remaining_balance === 'number') {
-          document.getElementById('creditBalance').textContent = formatWon(data.remaining_balance);
-        }
-
-        const family = data.product_family || productCode.split('-')[0];
-        if (data.key) {
-          document.getElementById('checkKeyInput').value = data.key;
-          document.getElementById('activateKeyInput').value = data.key;
-          document.getElementById('activateFamilySelect').value = family;
-        }
-        if (data.order_id) {
-          document.getElementById('refundOrderInput').value = data.order_id;
-        }
-
-        myVault.unshift({
-          family,
-          product: data.product_name || productCode,
-          key: data.key,
-          orderId: data.order_id,
-          status: 'UNUSED'
-        });
-        renderVault();
-
-        const actionsHtml = `
-          <div class="quick-links">
-            <button type="button" class="mini-btn" id="copyLatestKeyBtn">키 복사</button>
-            <button type="button" class="mini-btn" onclick="switchTab('activate')">바로 정품 인증하기</button>
-          </div>
-        `;
-        renderMessage(
-          resultBox,
-          true,
-          '구매가 완료되었습니다. 전용 CD-Key가 발급되었습니다.',
-          [
-            { label: '발급된 CD-Key', value: data.key },
-            { label: '구매 제품', value: data.product_name || productCode },
-            { label: '주문 번호', value: data.order_id },
-            { label: '결제 후 잔액', value: formatWon(data.remaining_balance) }
-          ],
-          actionsHtml
-        );
-
-        const copyBtn = document.getElementById('copyLatestKeyBtn');
-        if (copyBtn) copyBtn.addEventListener('click', () => copyText(data.key));
-
-        showToast(`${data.product_name || productCode} CD-Key 발급 완료`);
-        syncInitialData();
-      } catch (_) {
-        renderMessage(resultBox, false, '현재 서버와 통신할 수 없습니다. 잠시 후 다시 시도해 주세요.');
-      }
-    }
-
-    // 라이선스 조회
-    document.getElementById('checkForm').addEventListener('submit', async (e) => {
+    /* 회원가입 제출 */
+    document.getElementById("signupForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const key = document.getElementById('checkKeyInput').value.trim().toUpperCase();
-      const resultBox = document.getElementById('checkResult');
+      const username = document.getElementById("signupUsername").value.trim();
+      const password = document.getElementById("signupPassword").value;
+      const passwordConfirm = document.getElementById("signupPasswordConfirm").value;
+      const name = document.getElementById("signupName").value.trim();
 
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/keys/status?key=${encodeURIComponent(key)}`);
-        const data = await res.json();
+      const year = document.getElementById("signupBirthYear").value;
+      const month = document.getElementById("signupBirthMonth").value;
+      const day = document.getElementById("signupBirthDay").value;
 
-        if (!res.ok) {
-          renderMessage(resultBox, false, data.error || '일치하는 라이선스 키를 찾을 수 없습니다.');
-          return;
-        }
+      const phone1 = document.getElementById("signupPhone1").value.trim();
+      const phone2 = document.getElementById("signupPhone2").value.trim();
+      const phone3 = document.getElementById("signupPhone3").value.trim();
 
-        const statusLabel = {
-          UNUSED: '사용 가능 (미인증)',
-          ACTIVATED: '정품 인증 완료',
-          REVOKED: '환불로 인한 사용 중지'
-        }[data.status] || (data.activated ? '정품 인증 완료' : '사용 가능');
-
-        const familyText = FAMILY_LABELS[data.product_family] || data.product_family || '-';
-
-        renderMessage(
-          resultBox,
-          data.status !== 'REVOKED',
-          `라이선스 상태: ${statusLabel}`,
-          [
-            { label: 'CD-Key', value: data.key || key },
-            { label: '대상 프로그램', value: data.product_name || `${familyText} (${data.tier || '-'})` },
-            { label: '등록된 PC', value: data.device_id || '미등록' },
-            { label: '상태', value: statusLabel }
-          ]
-        );
-      } catch (_) {
-        renderMessage(resultBox, false, '현재 서버와 통신할 수 없습니다.');
+      if (verifiedUsername !== username) {
+        showToast("아이디 중복확인을 먼저 진행해 주세요.", "error");
+        return;
       }
-    });
+      if (password !== passwordConfirm) {
+        showToast("비밀번호와 비밀번호 확인이 일치하지 않습니다.", "error");
+        return;
+      }
+      if (!year || !month || !day) {
+        showToast("생년월일을 모두 선택해 주세요.", "error");
+        return;
+      }
+      if (phone1.length < 3 || phone2.length < 3 || phone3.length < 4) {
+        showToast("연락처를 올바르게 입력해 주세요.", "error");
+        return;
+      }
 
-    // 프로그램 정품 인증
-    document.getElementById('activateForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const productFamily = document.getElementById('activateFamilySelect').value;
-      const key = document.getElementById('activateKeyInput').value.trim().toUpperCase();
-      const deviceId = document.getElementById('deviceIdInput').value.trim();
-      const resultBox = document.getElementById('activateResult');
+      const birthDate = `${year}-${month}-${day}`;
+      const phone = `${phone1}-${phone2}-${phone3}`;
 
       try {
-        const res = await fetch(`${API_BASE_URL}/api/keys/activate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        await apiRequest("/api/auth/signup", {
+          method: "POST",
           body: JSON.stringify({
-            product_family: productFamily,
-            key,
-            device_id: deviceId
+            username,
+            password,
+            name,
+            birth_date: birthDate,
+            phone
           })
         });
-        const data = await res.json();
-
-        if (!res.ok) {
-          renderMessage(resultBox, false, data.error || '정품 인증에 실패했습니다.');
-          return;
-        }
-
-        const vaultItem = myVault.find((v) => v.key === key);
-        if (vaultItem) {
-          vaultItem.status = 'ACTIVATED';
-          renderVault();
-        }
-
-        renderMessage(
-          resultBox,
-          true,
-          `${FAMILY_LABELS[productFamily] || productFamily} 정품 인증이 완료되었습니다.`,
-          [
-            { label: '인증된 제품', value: data.product_name || FAMILY_LABELS[productFamily] },
-            { label: 'CD-Key', value: data.key || key },
-            { label: '등록된 PC', value: data.device_id || deviceId }
-          ]
-        );
-        showToast(`${FAMILY_LABELS[productFamily]} 정품 인증 완료`);
-      } catch (_) {
-        renderMessage(resultBox, false, '현재 서버와 통신할 수 없습니다.');
+        document.getElementById("signupForm").reset();
+        document.getElementById("signupPhone1").value = "010";
+        verifiedUsername = "";
+        document.getElementById("usernameCheckMsg").textContent = "";
+        showToast("회원가입이 완료되었습니다. 로그인해 주세요.", "success");
+        switchView("login");
+      } catch (err) {
+        showToast(err.message, "error");
       }
     });
 
-    // 환불 신청
-    document.getElementById('refundForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const orderId = document.getElementById('refundOrderInput').value.trim().toUpperCase();
-      const resultBox = document.getElementById('refundResult');
-
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/orders/refund`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ order_id: orderId })
-        });
-        const data = await res.json();
-
-        if (!res.ok) {
-          renderMessage(resultBox, false, data.error || '환불 처리에 실패했습니다.');
-          return;
-        }
-
-        if (typeof data.remaining_balance === 'number') {
-          document.getElementById('creditBalance').textContent = formatWon(data.remaining_balance);
-        }
-
-        const vaultItem = myVault.find((v) => v.orderId === orderId);
-        if (vaultItem) {
-          vaultItem.status = 'REVOKED';
-          renderVault();
-        }
-
-        renderMessage(
-          resultBox,
-          true,
-          '환불이 완료되었습니다. 발급된 라이선스 키는 사용 중지 처리되었습니다.',
-          [
-            { label: '환불 주문 번호', value: orderId },
-            { label: '환불 후 보유 포인트', value: formatWon(data.remaining_balance) }
-          ]
-        );
-        showToast('환불 및 키 회수가 완료되었습니다.');
-        syncInitialData();
-      } catch (_) {
-        renderMessage(resultBox, false, '현재 서버와 통신할 수 없습니다.');
-      }
-    });
-
-    syncInitialData();
+    /* 초기 실행 */
+    initBirthDateSelectors();
+    initPhoneInputs();
+    renderProducts();
+    checkAuth();
   </script>
 </body>
+
 </html>
