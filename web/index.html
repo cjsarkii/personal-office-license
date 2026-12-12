@@ -921,37 +921,50 @@
       border-radius: var(--radius-md);
     }
 
-    /* 알림 토스트 */
-    .toast {
+    /* 중앙 안내 팝업 */
+    .modal-backdrop {
       position: fixed;
-      right: 24px;
-      bottom: 24px;
-      z-index: 100;
+      inset: 0;
+      z-index: 200;
+      background: rgba(2, 6, 15, 0.72);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-card {
+      width: 100%;
       max-width: 380px;
-      padding: 13px 18px;
-      border-radius: var(--radius-md);
-      background: #13223e;
+      background: var(--bg-surface);
       border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 26px 24px 22px;
+      text-align: center;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+      animation: fadeIn 0.16s ease;
+    }
+
+    .modal-card.success { border-color: var(--green); }
+    .modal-card.error { border-color: var(--red); }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      color: var(--accent);
+    }
+
+    .modal-card.success .modal-title { color: var(--green); }
+    .modal-card.error .modal-title { color: var(--red); }
+
+    .modal-message {
+      font-size: 14.5px;
       color: var(--text-primary);
-      font-size: 14px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-      opacity: 0;
-      pointer-events: none;
-      transform: translateY(10px);
-      transition: all 0.2s ease;
-    }
-
-    .toast.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    .toast.success {
-      border-color: var(--green);
-    }
-
-    .toast.error {
-      border-color: var(--red);
+      margin-bottom: 22px;
+      line-height: 1.6;
+      word-break: keep-all;
     }
 
     @media (max-width: 900px) {
@@ -1299,13 +1312,13 @@
         <form id="loginForm">
           <div class="form-group">
             <label class="form-label" for="loginUsername">아이디</label>
-            <input class="form-input" id="loginUsername" type="text" placeholder="아이디 입력" autocomplete="username"
+            <input class="form-input" id="loginUsername" type="text" placeholder="아이디 입력" autocomplete="off"
               required />
           </div>
           <div class="form-group">
             <label class="form-label" for="loginPassword">비밀번호</label>
             <input class="form-input" id="loginPassword" type="password" placeholder="비밀번호 입력"
-              autocomplete="current-password" required />
+              autocomplete="one-time-code" required />
           </div>
           <button class="btn btn-primary btn-full" type="submit">로그인</button>
         </form>
@@ -1400,7 +1413,13 @@
     </section>
   </main>
 
-  <div class="toast" id="toast"></div>
+  <div class="modal-backdrop hidden" id="alertModal" role="dialog" aria-modal="true">
+    <div class="modal-card" id="alertModalCard">
+      <div class="modal-title" id="alertModalTitle">알림</div>
+      <p class="modal-message" id="alertModalMessage"></p>
+      <button class="btn btn-primary btn-full" id="alertModalConfirmBtn" type="button">확인</button>
+    </div>
+  </div>
 
   <script>
     const DEFAULT_PRODUCTS = [
@@ -1425,17 +1444,32 @@
       activatedProduct: null
     };
 
-    let toastTimer = null;
+    function closeAlertModal() {
+      document.getElementById("alertModal").classList.add("hidden");
+    }
 
     function showToast(message, type = "") {
-      const el = document.getElementById("toast");
-      el.textContent = message;
-      el.className = "toast show " + type;
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        el.className = "toast";
-      }, 3000);
+      const modal = document.getElementById("alertModal");
+      const card = document.getElementById("alertModalCard");
+      const title = document.getElementById("alertModalTitle");
+      const msgEl = document.getElementById("alertModalMessage");
+      const confirmBtn = document.getElementById("alertModalConfirmBtn");
+
+      card.className = "modal-card" + (type ? " " + type : "");
+      title.textContent = type === "error" ? "안내" : type === "success" ? "완료" : "알림";
+      msgEl.textContent = message;
+      modal.classList.remove("hidden");
+
+      // 폼 제출 시 누른 Enter 키가 바로 팝업을 닫지 않도록 한 박자 뒤에 포커스 이동
+      setTimeout(() => confirmBtn.focus(), 0);
     }
+
+    document.getElementById("alertModalConfirmBtn").addEventListener("click", closeAlertModal);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeAlertModal();
+      }
+    });
 
     function formatWon(amount) {
       return "₩" + Number(amount || 0).toLocaleString("ko-KR");
@@ -1460,6 +1494,12 @@
 
     /* 탭 및 화면 전환 */
     function switchView(viewName) {
+      if (viewName === "login") {
+        document.getElementById("loginForm").reset();
+        document.getElementById("loginUsername").value = "";
+        document.getElementById("loginPassword").value = "";
+      }
+
       if (viewName === "mypage" && !state.user) {
         showToast("로그인이 필요한 화면입니다.", "error");
         viewName = "login";
@@ -1808,7 +1848,8 @@
         await loadWallet();
         showToast("로그인되었습니다.", "success");
         switchView("home");
-      } catch (err) {
+     } catch (err) {
+        document.getElementById("loginPassword").value = "";
         showToast(err.message, "error");
       }
     });
@@ -1879,8 +1920,10 @@
       const msgEl = document.getElementById("usernameCheckMsg");
 
       if (!username) {
-        msgEl.textContent = "아이디를 먼저 입력해 주세요.";
+        const msg = "아이디를 먼저 입력해 주세요.";
+        msgEl.textContent = msg;
         msgEl.className = "check-msg fail";
+        showToast(msg, "error");
         return;
       }
 
@@ -1890,18 +1933,23 @@
           { method: "GET" }
         );
         if (data.available) {
+          const msg = "사용 가능한 아이디입니다.";
           verifiedUsername = username;
-          msgEl.textContent = "사용 가능한 아이디입니다.";
+          msgEl.textContent = msg;
           msgEl.className = "check-msg ok";
+          showToast(msg, "success");
         } else {
+          const msg = data.message || "이미 사용 중인 아이디입니다.";
           verifiedUsername = "";
-          msgEl.textContent = data.message || "이미 사용 중인 아이디입니다.";
+          msgEl.textContent = msg;
           msgEl.className = "check-msg fail";
+          showToast(msg, "error");
         }
       } catch (err) {
         verifiedUsername = "";
         msgEl.textContent = err.message;
         msgEl.className = "check-msg fail";
+        showToast(err.message, "error");
       }
     });
 
