@@ -18,8 +18,10 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/wallet` | 현재 가상 포인트 잔액 조회 | 없음 | `{"balance": 0}` |
 | `POST` | `/api/wallet/charge` | 가상 포인트 충전 | `{"amount": 50000}` | `{"balance": 50000}` |
+| `GET` | `/api/auth/check-username` | 아이디 형식 검사 및 중복 확인 | 쿼리: `?username=rocky` | `{"available": true}` |
+| `POST` | `/api/auth/signup` | 회원가입 (`users` 테이블 저장, 비밀번호 암호화) | `{"username": "rocky", "password": "...", "name": "홍길동", "birth_date": "1994-07-15", "phone": "010-1234-5678"}` | `{"id": 1, "username": "rocky", "name": "홍길동"}` |
 
-* **공통 에러 응답:** 상황별 HTTP 상태 코드(`400`, `404`, `405` 등)와 `{"error": "사유"}` 반환
+* **공통 에러 응답:** 상황별 HTTP 상태 코드(`400`, `404`, `405`,`409` 등)와 `{"error": "사유"}` 반환
 
 ## 커밋 메시지 접두사
 - `feat:` 새로운 기능 추가

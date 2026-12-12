@@ -122,3 +122,55 @@
   * `initBirthDateSelectors()`, `initPhoneInputs()`: 생년월일 연·월별 일자 자동 계산 및 연락처 숫자만 입력·다음 칸 자동 이동 처리
   * `updateDownloadBox(productInfo)`: 정품 인증 결과에 따라 설치 파일 다운로드 버튼 활성화 상태 전환
   * 연동 예정 인증 API: `GET /api/auth/check-username`, `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
+
+## 날짜: 2026-12-13
+
+### 1. 외부 패키지 설치 (`go.mod`, `go.sum`)
+MariaDB 연결과 비밀번호 암호화를 위해 Go 외부 패키지 2종 설치.
+
+* `github.com/go-sql-driver/mysql`: Go의 기본 `database/sql` 틀에서 MariaDB(MySQL)와 통신할 수 있게 해주는 드라이버
+* `golang.org/x/crypto/bcrypt`: 회원가입 시 비밀번호 원문을 암호화(해시)해 저장하기 위한 Go 확장 암호화 패키지
+
+### 2. `cmd/server/db.go` 작성
+서버 시작 시 MariaDB(`office_license`)와 연결을 맺고 정상 통신 여부를 확인하는 파일.
+
+* `openDB()`: 환경 변수(`DB_DSN`)를 먼저 확인하고, 값이 없으면 로컬 개발용 기본 접속 주소(`tcp(127.0.0.1:3306)/office_license`)로 DB 연결 생성
+  * `sql.Open("mysql", dsn)`: DB 접속 정보를 담은 연결 관리 객체(`*sql.DB`) 생성 (특정 테이블이 아닌 `office_license` DB 전체와 연결되는 통로)
+  * `SetMaxOpenConns`, `SetMaxIdleConns`, `SetConnMaxLifetime`: 동시에 열어둘 최대 연결 수와 유지 시간 설정
+  * `db.Ping()`: 실제로 MariaDB에 신호를 보내 서버 실행 시점에 연결 성공 여부 확인
+
+### 3. `cmd/server/auth.go` 작성
+아이디 중복확인(`GET /api/auth/check-username`)과 회원가입(`POST /api/auth/signup`)을 처리하는 파일.
+
+* **에러 변수**
+  * `ErrDuplicateUsername`: 이미 사용 중인 아이디로 가입 요청 시 반환
+  * `ErrDuplicatePhone`: 이미 가입된 연락처로 가입 요청 시 반환
+
+* **DB 저장소 구조체 및 함수 (`AuthStore`)**
+  * `AuthStore`: `db *sql.DB` 포인터를 보관하며 인증 관련 SQL 실행을 담당 (하나의 `*sql.DB`로 여러 테이블 SQL 실행 가능)
+  * `NewAuthStore(db)`: 밖에서 연 DB 연결을 받아 `AuthStore`를 생성해 반환
+  * `ExistsUsername(username)`: `SELECT COUNT(*)` 쿼리와 `?` 자리표시자를 사용해 아이디 존재 여부 조회
+  * `CreateUser(...)`: `INSERT INTO users`로 회원 정보 저장 후 생성된 `id` 반환. MariaDB 중복 키 에러(코드 `1062`) 발생 시 아이디·연락처 중복 에러로 구분해 반환
+
+* **웹 요청 처리 구조체 및 함수 (`AuthHandler`)**
+  * `AuthHandler`: `store *AuthStore` 포인터를 인자로 넘겨받아 HTTP 요청 처리와 DB 작업 역할 분리
+  * `HandleCheckUsername(w, r)`: 아이디 형식을 먼저 검사한 뒤 `ExistsUsername`으로 중복 여부를 조회해 JSON으로 응답
+  * `HandleSignup(w, r)`: 요청 본문 크기 제한(`1MB`), 입력값 검증, `bcrypt` 비밀번호 암호화, DB 저장을 순서대로 처리하고 완료 시 `201 Created` 응답
+
+* **입력값 검증 보조 함수**
+  * `validateUsername(username)`: 3~50자 길이 확인 및 영문·숫자·밑줄(`_`) 외 한글·공백·특수문자 차단
+  * `normalizePhone(s)`: 숫자와 하이픈(`-`) 외 문자가 섞여 있으면 거절하고, 정상 입력이면 하이픈을 제거한 숫자(10~11자리)만 반환
+
+### 4. `cmd/server/main.go` 수정
+서버 시작 시 `openDB()`로 MariaDB 연결을 확인하고, `ListenAndServe` 호출 전에 `AuthStore`·`AuthHandler`를 생성해 인증 주소 2개를 `mux`에 연결.
+
+* `mux.HandleFunc("GET /api/auth/check-username", ...)`: 아이디 중복확인 요청 연결
+* `mux.HandleFunc("POST /api/auth/signup", ...)`: 회원가입 요청 연결
+
+### 5. `web/index.html` 화면 사용성 개선 및 회원가입 동작 검증
+* **중앙 안내 팝업 전환:** 우측 하단에 잠깐 떴다 사라지던 알림창(`toast`)을 화면 중앙 안내 팝업(`alertModal`)으로 변경해 `확인` 버튼이나 `Esc` 키로 닫도록 수정 (아이디 중복확인 결과도 중앙 팝업으로 표시)
+* **로그인 화면 입력값 초기화:** 로그인 화면 진입 시 기존 입력값을 비우고, 브라우저 자동완성 속성(`autocomplete="off"`, `one-time-code`)을 적용해 이전 시도 정보가 남지 않도록 개선
+* **DB 저장 검증:** 브라우저 회원가입 후 DBeaver에서 `users` 테이블 조회 결과, 비밀번호 암호화(`$2a$10$...`) 저장 및 연락처 하이픈 제거 저장 확인
+
+  ![DBeaver users 테이블 저장 확인](./images/2026-12-13_users-table-insert.png)<br>
+  *▲ 회원가입 후 MariaDB users 테이블에 암호화된 비밀번호와 숫자 연락처가 저장된 모습*
