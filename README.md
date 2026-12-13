@@ -7,19 +7,32 @@
 - **Frontend:** Vanilla HTML / CSS / JavaScript
 - **Infra & DB:** Rocky Linux 10.2 (VMware), MariaDB, Nginx
 
-## 기록
-
+## 프로젝트 진행 간 작성한 기록
+### 전체 기록
 * [프로젝트 진행 일지](docs/devlog.md)
 * [발생한 문제와 해결 과정 기록](docs/troubleshooting.md)
 
+### 중간 기록
+* [1차 중간 점검 (인증 · HTTP 통신 원리)](docs/checkpoint_01_auth_http.md)
+
 ## API 목록
 
-| 메서드 | 경로 | 역할 | 요청 예시 | 응답 예시 |
-| :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/wallet` | 현재 가상 포인트 잔액 조회 | 없음 | `{"balance": 0}` |
-| `POST` | `/api/wallet/charge` | 가상 포인트 충전 | `{"amount": 50000}` | `{"balance": 50000}` |
-| `GET` | `/api/auth/check-username` | 아이디 형식 검사 및 중복 확인 | 쿼리: `?username=rocky` | `{"available": true}` |
-| `POST` | `/api/auth/signup` | 회원가입 (`users` 테이블 저장, 비밀번호 암호화) | `{"username": "rocky", "password": "...", "name": "홍길동", "birth_date": "1994-07-15", "phone": "010-1234-5678"}` | `{"id": 1, "username": "rocky", "name": "홍길동"}` |
+### GET
+| 경로 | 역할 |
+| --- | --- |
+| `/api/wallet` | 현재 가상 포인트 잔액 조회 |
+| `/api/auth/check-username` | 아이디 형식 검사 및 중복 확인 |
+| `/api/auth/me` | 세션 쿠키 유효성 검사 및 현재 로그인 회원 정보 반환 |
+
+### POST
+| 경로 | 역할 |
+| --- | --- |
+| `/api/wallet/charge` | 가상 포인트 충전 |
+| `/api/auth/signup` | 회원가입 (`users` 테이블 저장, 비밀번호 암호화) |
+| `/api/auth/login` | 로그인 검증, DB 세션 생성 및 `HttpOnly` 세션 쿠키 발급 |
+| `/api/auth/logout` | DB 세션 삭제 및 브라우저 세션 쿠키 즉시 만료 |
+
+- **공통 에러 응답:** 상황별 HTTP 상태 코드(`400`, `401`, `404`, `405`, `409` 등)와 `{"error": "사유"}` 반환
 
 * **공통 에러 응답:** 상황별 HTTP 상태 코드(`400`, `404`, `405`,`409` 등)와 `{"error": "사유"}` 반환
 
