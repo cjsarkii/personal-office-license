@@ -1492,6 +1492,8 @@
       return data;
     }
 
+    
+
     /* 탭 및 화면 전환 */
     function switchView(viewName) {
       if (viewName === "login") {
@@ -1850,6 +1852,21 @@
         switchView("home");
      } catch (err) {
         document.getElementById("loginPassword").value = "";
+        showToast(err.message, "error");
+      }
+    });
+
+    /* 로그아웃 */
+    document.getElementById("logoutBtn").addEventListener("click", async () => {
+      try {
+        await apiRequest("/api/auth/logout", { method: "POST" });
+        state.user = null;
+        state.balance = 0;
+        state.myKeys = [];
+        renderAuthUI();
+        showToast("로그아웃되었습니다.", "success");
+        switchView("home");
+      } catch (err) {
         showToast(err.message, "error");
       }
     });

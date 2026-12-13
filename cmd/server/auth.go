@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +13,11 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	sessionCookieName = "session_id"
+	sessionDuration   = 24 * time.Hour // 로그인 유지 시간 (24시간)
 )
 
 var (
@@ -23,6 +30,42 @@ var (
 // 따라서 앞으로 sessions 같은 테이블이 늘어나도 멤버 변수를 추가하지 않고 이 db 하나로 SQL만 다르게 실행한다.
 type AuthStore struct {
 	db *sql.DB
+}
+
+// DB에서 로그인 검증용 회원 정보를 담아오는 구조체
+type userRecord struct {
+	ID           uint64
+	Username     string
+	PasswordHash string
+	Name         string
+	Phone        string
+}
+
+// 아이디로 회원 정보 조회
+func (s *AuthStore) FindUserByUsername(username string) (*userRecord, error) {
+	var u userRecord
+	query := `
+		SELECT id, username, password_hash, name, phone
+		FROM users
+		WHERE username = ?
+	`
+	err := s.db.QueryRow(query, username).Scan(
+		&u.ID, &u.Username, &u.PasswordHash, &u.Name, &u.Phone,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// 새 세션을 sessions 테이블에 저장
+func (s *AuthStore) CreateSession(sessionID string, userID uint64, expiresAt time.Time) error {
+	query := `
+		INSERT INTO sessions (session_id, user_id, expires_at)
+		VALUES (?, ?, ?)
+	`
+	_, err := s.db.Exec(query, sessionID, userID, expiresAt)
+	return err
 }
 
 func NewAuthStore(db *sql.DB) *AuthStore {
@@ -66,6 +109,31 @@ func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone st
 	return res.LastInsertId()
 }
 
+// 세션 키로 유효한 로그인 회원 정보를 조회한다.
+// sessions와 users를 합쳐(JOIN) 한 번의 SQL로 만료 여부와 회원 정보를 함께 확인한다.
+func (s *AuthStore) FindUserBySessionID(sessionID string) (*userRecord, error) {
+	var u userRecord
+	query := `
+		SELECT u.id, u.username, u.name, u.phone
+		FROM sessions s
+		INNER JOIN users u ON s.user_id = u.id
+		WHERE s.session_id = ? AND s.expires_at > ?
+	`
+	err := s.db.QueryRow(query, sessionID, time.Now()).Scan(
+		&u.ID, &u.Username, &u.Name, &u.Phone,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &u, nil
+}
+
+// 로그아웃 시 해당 세션을 DB에서 즉시 삭제한다.
+func (s *AuthStore) DeleteSession(sessionID string) error {
+	_, err := s.db.Exec("DELETE FROM sessions WHERE session_id = ?", sessionID)
+	return err
+}
+
 // JSON 주고받기용 구조체
 type checkUsernameResponse struct {
 	Available bool   `json:"available"`
@@ -84,6 +152,29 @@ type signupResponse struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
 	Name     string `json:"name"`
+}
+
+type loginRequest struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+type userResponse struct {
+	Username string `json:"username"`
+	Name     string `json:"name"`
+	Phone    string `json:"phone"`
+}
+
+type loginResponse struct {
+	User userResponse `json:"user"`
+}
+
+type meResponse struct {
+	User userResponse `json:"user"`
+}
+
+type logoutResponse struct {
+	Message string `json:"message"`
 }
 
 // AuthHandler는 인증 관련 HTTP 요청을 처리하는 구조체다.
@@ -194,6 +285,154 @@ func (h *AuthHandler) HandleSignup(w http.ResponseWriter, r *http.Request) {
 		ID:       userID,
 		Username: username,
 		Name:     name,
+	})
+}
+
+// 암호학적으로 안전한 무작위 32바이트를 64자 16진수 문자열로 변환
+func generateSessionID() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
+	// 1. 요청 방식 및 본문 크기 제한 방어 코드
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "POST 요청만 허용됩니다.")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	defer r.Body.Close()
+
+	var req loginRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "잘못된 요청 형식입니다.")
+		return
+	}
+
+	username := strings.TrimSpace(req.Username)
+	if username == "" || req.Password == "" {
+		writeError(w, http.StatusBadRequest, "아이디와 비밀번호를 모두 입력해 주세요.")
+		return
+	}
+
+	// 2. 아이디로 회원 조회
+	user, err := h.store.FindUserByUsername(username)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusUnauthorized, "아이디 또는 비밀번호가 올바르지 않습니다.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "로그인 처리 중 오류가 발생했습니다.")
+		return
+	}
+
+	// 3. bcrypt 비밀번호 대조
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+		if errors.Is(err, bcrypt.ErrMismatchedHashAndPassword) {
+			writeError(w, http.StatusUnauthorized, "아이디 또는 비밀번호가 올바르지 않습니다.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "비밀번호 확인 중 오류가 발생했습니다.")
+		return
+	}
+
+	// 4. 세션 키 생성 및 DB 저장
+	sessionID, err := generateSessionID()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "세션 생성 중 오류가 발생했습니다.")
+		return
+	}
+
+	expiresAt := time.Now().Add(sessionDuration)
+	if err := h.store.CreateSession(sessionID, user.ID, expiresAt); err != nil {
+		writeError(w, http.StatusInternalServerError, "세션 저장 중 오류가 발생했습니다.")
+		return
+	}
+
+	// 5. 브라우저에 HttpOnly 쿠키 발급
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    sessionID,
+		Path:     "/",
+		Expires:  expiresAt,
+		MaxAge:   int(sessionDuration.Seconds()),
+		HttpOnly: true,
+		Secure:   false, // 로컬 HTTP 개발용 (추후 Nginx HTTPS 적용 시 true로 전환)
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	// 6. 프론트엔드 규격에 맞춰 회원 정보 반환
+	writeJSON(w, http.StatusOK, loginResponse{
+		User: userResponse{
+			Username: user.Username,
+			Name:     user.Name,
+			Phone:    user.Phone,
+		},
+	})
+}
+
+// 브라우저의 session_id 쿠키를 즉시 만료시켜 삭제하는 보조 함수
+func clearSessionCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   false,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// HandleMe는 GET /api/auth/me 요청을 처리한다.
+// 브라우저가 보낸 쿠키의 session_id가 DB에 살아있는지 확인해 현재 로그인 정보를 돌려준다.
+func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err != nil || cookie.Value == "" {
+		writeError(w, http.StatusUnauthorized, "로그인이 필요합니다.")
+		return
+	}
+
+	user, err := h.store.FindUserBySessionID(cookie.Value)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			// DB에 없거나 만료된 쿠키는 브라우저에서도 지워 불필요한 재전송을 막는다.
+			clearSessionCookie(w)
+			writeError(w, http.StatusUnauthorized, "로그인이 만료되었거나 유효하지 않습니다.")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "로그인 상태 확인 중 오류가 발생했습니다.")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, meResponse{
+		User: userResponse{
+			Username: user.Username,
+			Name:     user.Name,
+			Phone:    user.Phone,
+		},
+	})
+}
+
+// HandleLogout은 POST /api/auth/logout 요청을 처리한다.
+// DB에서 세션을 삭제하고 브라우저 쿠키도 함께 만료시킨다.
+func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
+	cookie, err := r.Cookie(sessionCookieName)
+	if err == nil && cookie.Value != "" {
+		if err := h.store.DeleteSession(cookie.Value); err != nil {
+			writeError(w, http.StatusInternalServerError, "로그아웃 처리 중 오류가 발생했습니다.")
+			return
+		}
+	}
+
+	clearSessionCookie(w)
+	writeJSON(w, http.StatusOK, logoutResponse{
+		Message: "로그아웃되었습니다.",
 	})
 }
 
