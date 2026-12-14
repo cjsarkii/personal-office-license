@@ -87,14 +87,22 @@ func (s *AuthStore) ExistsUsername(username string) (bool, error) {
 	return count > 0, nil
 }
 
-// CreateUser는 새 회원 정보를 users 테이블에 저장하고 자동 생성된 회원 번호(id)를 반환한다.
+// CreateUser는 새 회원 정보를 users 테이블에 저장하고, 같은 트랜잭션 안에서 0원 지갑도 함께 생성한다.
 func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone string) (int64, error) {
-	query := `
+	// 1. 연결 풀에서 전용 연결 1개를 확보해 트랜잭션 시작
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	// 중간에 에러로 빠져나가면 users 저장까지 자동 취소(Commit 완료 후에는 아무 동작 안 함)
+	defer tx.Rollback()
+
+	// 2. 회원 정보 저장 (반드시 s.db가 아닌 tx로 실행)
+	userQuery := `
 		INSERT INTO users (username, password_hash, name, birth_date, phone)
 		VALUES (?, ?, ?, ?, ?)
 	`
-	// Exec는 조회 결과가 아닌 삽입·수정·삭제 SQL을 실행할 때 사용한다.
-	res, err := s.db.Exec(query, username, passwordHash, name, birthDate, phone)
+	res, err := tx.Exec(userQuery, username, passwordHash, name, birthDate, phone)
 	if err != nil {
 		// MariaDB의 UNIQUE 제약 조건 중복 에러(코드 1062)를 구분해 사용자 안내용 에러로 바꾼다.
 		var mysqlErr *mysql.MySQLError
@@ -106,7 +114,25 @@ func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone st
 		}
 		return 0, err
 	}
-	return res.LastInsertId()
+
+	userID, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
+	// 3. 방금 발급된 회원 번호(userID)로 0원 지갑 생성
+	//    (DB 기본값이 0이지만, 코드만 보고도 초기 잔액이 0원임을 바로 알 수 있게 명시)
+	walletQuery := `INSERT INTO wallets (user_id, balance) VALUES (?, 0)`
+	if _, err := tx.Exec(walletQuery, userID); err != nil {
+		return 0, err
+	}
+
+	// 4. 회원 저장과 지갑 생성을 한 번에 확정
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+
+	return userID, nil
 }
 
 // 세션 키로 유효한 로그인 회원 정보를 조회한다.
