@@ -23,6 +23,10 @@ func main() {
 	walletStore := NewWalletStore(db)
 	walletHandler := NewWalletHandler(walletStore, authStore)
 
+	// 상품 요청처리기는 비로그인 상태에서도 조회 가능하므로 productStore만 전달
+	productStore := NewProductStore(db)
+	productHandler := NewProductHandler(productStore)
+
 	// 3. 주소 연결 (ServeMux 안내판 생성 및 API 매칭)
 	mux := http.NewServeMux()
 
@@ -36,6 +40,9 @@ func main() {
 	// 회원별 포인트 지갑 API (로그인 세션 확인 후 본인 지갑만 조회 · 충전)
 	mux.HandleFunc("GET /api/wallet", walletHandler.HandleGetWallet)
 	mux.HandleFunc("POST /api/wallet/charge", walletHandler.HandleChargeWallet)
+
+	// 상품 목록 API (비로그인 포함 누구나 조회 가능)
+	mux.HandleFunc("GET /api/products", productHandler.HandleListProducts)
 
 	// 정적 웹 파일 제공 (web/index.html 등)
 	mux.Handle("GET /", http.FileServer(http.Dir("web")))
