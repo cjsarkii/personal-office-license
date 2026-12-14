@@ -268,3 +268,96 @@ erDiagram
 * `README.md`: 기록 문서를 전체 기록·중간 기록으로 분리하고, API 목록을 메서드(`GET`/`POST`)별 2열 표로 재정리
 * `docs/checkpoint_01_auth_http.md`: 세션 쿠키 도입 배경, 인증 흐름, 브라우저·Go 소켓 통신 및 `w`/`r` 원리를 도식화한 1차 중간 점검 문서 작성
 * `docs/troubleshooting.md`: 로그인 유지 방식 비교 결정 및 24시간 쿠키 공용 PC 보안 한계 기록
+
+## 날짜: 2026-12-14
+
+### 작업 파일
+* `db/schema_003.sql`: 회원별 포인트 지갑(`wallets`) 테이블 생성 및 컬럼·제약조건 주석 작성
+* `cmd/server/auth.go`: 회원가입(`CreateUser`) 시 회원 저장과 0원 지갑 생성을 하나의 트랜잭션으로 묶어 처리
+* `cmd/server/wallet.go`: 1인용 메모리 지갑을 MariaDB 기반 회원별 지갑으로 전면 전환, 세션 쿠키 확인 및 행 잠금(`FOR UPDATE`) 충전 적용
+* `cmd/server/main.go`: `WalletStore`·`WalletHandler`에 DB 연결 통로와 `AuthStore` 전달, 전체 주석 및 API 연결 순서 정리
+
+### DB 테이블 관계 (회원 · 세션 · 지갑)
+
+```mermaid
+erDiagram
+    direction LR
+    users ||--o{ sessions : "회원 1명당 여러 세션 가능"
+    users ||--|| wallets : "회원 1명당 지갑 1개"
+
+    users {
+        bigint id PK
+        varchar username UK
+        varchar name
+        varchar phone UK
+    }
+    sessions {
+        char session_id PK
+        bigint user_id FK
+        datetime expires_at
+    }
+    wallets {
+        bigint user_id PK, FK
+        bigint balance
+        datetime created_at
+        datetime updated_at
+    }
+```
+
+### 주요 구현 구조
+
+**DB (`cmd/server/auth.go`, `cmd/server/wallet.go`)**
+
+| 이름 | 역할 |
+|---|---|
+| `AuthStore.CreateUser` | `db.Begin()` 트랜잭션 안에서 `users` 저장과 `wallets` 0원 행 생성을 함께 확정 (중간 실패 시 자동 취소) |
+| `WalletStore` | 기존 메모리 변수(`sync.Mutex`, `balance`)를 제거하고 `*sql.DB` 연결 통로를 보관하는 구조체 |
+| `WalletStore.GetBalance` | `user_id` 기준으로 `wallets` 테이블에서 해당 회원의 현재 포인트 잔액 조회 |
+| `WalletStore.Charge` | `SELECT ... FOR UPDATE` 행 잠금으로 동시 충전 꼬임을 막고, 1회·최대 보유 한도 검사 후 잔액 갱신 |
+
+**JSON (`cmd/server/wallet.go`)**
+
+| 이름 | 역할 |
+|---|---|
+| `walletResponse` | 포인트 조회·충전 응답 구조체 (`balance`, MariaDB `BIGINT`에 맞춰 `int64`로 변경) |
+| `chargeRequest` | 포인트 충전 요청 구조체 (`amount`, `int64`) |
+
+**HTTP (`cmd/server/wallet.go`)**
+
+| 이름 | 역할 |
+|---|---|
+| `WalletHandler.authenticate` | 요청 쿠키(`session_id`)로 로그인 회원 확인, 비로그인·만료 쿠키 시 `401` 반환 및 쿠키 삭제 |
+| `WalletHandler.HandleGetWallet` | 로그인 확인 후 쿠키 주인의 `user_id`로 본인 지갑 잔액 조회 (`GET /api/wallet`) |
+| `WalletHandler.HandleChargeWallet` | 로그인 확인 및 요청 크기 제한(1MB) 후 본인 지갑 포인트 충전 (`POST /api/wallet/charge`) |
+
+### 동작 검증 결과
+
+**1. 새 회원 가입 시 `users`와 `wallets`(0원) 행 동시 생성 확인**
+
+| `users` 테이블 | `wallets` 테이블 (초기 0원 자동 생성) |
+|---|---|
+| ![회원가입 users 테이블](images/2026-12-14_signup-users-table.png) | ![회원가입 wallets 초기 생성](images/2026-12-14_signup-wallets-table.png) |
+
+**2. 포인트 충전 요청 시 잔액 증가 및 DB(`wallets`) 반영 확인**
+
+| 포인트 충전 완료 팝업 | 충전 후 마이페이지 잔액 | 충전 후 `wallets` 테이블 (`balance` · `updated_at` 갱신) |
+|---|---|---|
+| ![포인트 충전 완료 팝업](images/2026-12-14_wallet-charge-popup.png) | ![충전 후 마이페이지 잔액](images/2026-12-14_wallet-charge-after.png) | ![충전 후 wallets 테이블](images/2026-12-14_wallets-table.png) |
+
+**3. 회원별 마이페이지 포인트 잔액 분리 및 서버 재시작 후 DB 잔액 유지 확인**
+
+| 최재섭 회원의 마이페이지 잔액 | 김철수 회원의 마이페이지 잔액 |
+|---|---|
+| ![최재섭 회원 마이페이지 잔액](images/2026-12-14_wallet-charge-after.png) | ![김철수 회원 마이페이지 잔액](images/2026-12-14_wallet-user-b.png) |
+
+**4. 비로그인 상태에서 `curl`로 지갑 조회·충전 호출 시 `401 Unauthorized` 차단 확인**
+
+| 비로그인 상태에서 포인트 조회 요청 | 비로그인 상태에서 포인트 충전 요청|
+|---|---|
+| ![비로그인 포인트 조회 API 401 차단](images/2026-12-14_wallet-401-block-view.png) | ![비로그인 포인트 충전 API 401 차단](images/2026-12-14_wallet-401-block-plus.png) |
+
+**5. 음수(`-10000`) 및 1회 한도 초과(`2000000`) 충전 요청 시 `400 Bad Request` 차단 확인**
+
+| 음수 값 충전 요청 | 한도 초과 충전 요청(`2,000,000`)|
+|---|---|
+| ![음수 충전 400 차단](images/2026-12-14_wallet-400-limit-mi.png) | ![한도초과 충전 400 차단](images/2026-12-14_wallet-400-limit-pl.png) |
