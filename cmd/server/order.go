@@ -1,0 +1,278 @@
+package main
+
+import (
+	"crypto/rand"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"math/big"
+	"net/http"
+	"strings"
+
+	"github.com/go-sql-driver/mysql"
+)
+
+const (
+	maxIdempotencyKeyLen = 100
+	licenseKeyAlphabet   = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // 혼동 쉬운 0, 1, O, I, L 제외
+	maxKeyGenAttempts    = 3
+)
+
+var (
+	ErrProductNotFound     = errors.New("존재하지 않는 상품입니다.")
+	ErrOutOfStock          = errors.New("재고가 부족합니다.")
+	ErrInsufficientBalance = errors.New("포인트가 부족합니다.")
+	ErrIdempotencyConflict = errors.New("이미 다른 상품 구매에 사용된 요청 키입니다.")
+)
+
+// 1. JSON 주고받기용 구조체
+type createOrderRequest struct {
+	ProductCode string `json:"product_code"`
+}
+
+type createOrderResponse struct {
+	OrderID          uint64 `json:"order_id"`
+	Key              string `json:"key"`
+	ProductFamily    string `json:"product_family"`
+	ProductName      string `json:"product_name"`
+	RemainingBalance int64  `json:"remaining_balance"`
+}
+
+// 2. 저장소 계층: 주문 생성 · 포인트/재고 차감 · CD-Key 발급 담당
+type OrderStore struct {
+	db *sql.DB
+}
+
+func NewOrderStore(db *sql.DB) *OrderStore {
+	return &OrderStore{db: db}
+}
+
+// CreateOrder는 하나의 트랜잭션 안에서 중복 요청 확인, 포인트·재고 차감, 주문 및 CD-Key 발급을 처리한다.
+// 반환값 replayed가 true면 기존 주문 결과를 재응답(중복 결제 차단)했음을 뜻한다.
+func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey string) (*createOrderResponse, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, false, err
+	}
+	defer tx.Rollback()
+
+	// 1) 본인 지갑 행 잠금 (같은 회원의 동시 구매 요청을 여기서 줄 세움)
+	var currentBalance int64
+	err = tx.QueryRow(
+		"SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE",
+		userID,
+	).Scan(&currentBalance)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, ErrWalletNotFound
+		}
+		return nil, false, err
+	}
+
+	// 2) 동일한 Idempotency-Key로 이미 처리된 주문이 있는지 확인
+	//    (1단계 wallets 행 잠금으로 같은 회원의 동시 요청이 이미 직렬화되므로 일반 SELECT 사용)
+	var existing createOrderResponse
+	var existingProductCode string
+	lookupQuery := `
+		SELECT o.id, o.product_code, lk.license_key, p.product_family, p.product_name
+		FROM orders o
+		INNER JOIN license_keys lk ON lk.order_id = o.id
+		INNER JOIN products p ON p.product_code = o.product_code
+		WHERE o.user_id = ? AND o.idempotency_key = ?
+	`
+	err = tx.QueryRow(lookupQuery, userID, idempotencyKey).Scan(
+		&existing.OrderID,
+		&existingProductCode,
+		&existing.Key,
+		&existing.ProductFamily,
+		&existing.ProductName,
+	)
+	if err == nil {
+		if existingProductCode != productCode {
+			return nil, false, ErrIdempotencyConflict
+		}
+		existing.RemainingBalance = currentBalance
+		return &existing, true, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+
+	// 3) 상품 행 잠금 및 가격·재고 조회 (잠금 순서: wallets -> products 고정)
+	var productFamily, productName string
+	var price int64
+	var stock int
+	productQuery := `
+		SELECT product_family, product_name, price, stock
+		FROM products
+		WHERE product_code = ?
+		FOR UPDATE
+	`
+	err = tx.QueryRow(productQuery, productCode).Scan(&productFamily, &productName, &price, &stock)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, ErrProductNotFound
+		}
+		return nil, false, err
+	}
+
+	// 4) 재고 및 보유 포인트 검증
+	if stock <= 0 {
+		return nil, false, ErrOutOfStock
+	}
+	if currentBalance < price {
+		return nil, false, ErrInsufficientBalance
+	}
+
+	// 5) 포인트 차감 및 상품 재고 1개 차감
+	newBalance := currentBalance - price
+	if _, err := tx.Exec("UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
+		return nil, false, err
+	}
+	if _, err := tx.Exec("UPDATE products SET stock = stock - 1 WHERE product_code = ?", productCode); err != nil {
+		return nil, false, err
+	}
+
+	// 6) 주문 기록 저장
+	orderQuery := `
+		INSERT INTO orders (user_id, product_code, price, status, idempotency_key)
+		VALUES (?, ?, ?, 'PAID', ?)
+	`
+	res, err := tx.Exec(orderQuery, userID, productCode, price, idempotencyKey)
+	if err != nil {
+		return nil, false, err
+	}
+	orderID, err := res.LastInsertId()
+	if err != nil {
+		return nil, false, err
+	}
+
+	// 7) CD-Key 생성 및 저장 (극히 드문 키 충돌 시 최대 3회 재시도)
+	licenseKey, err := insertUniqueLicenseKey(tx, uint64(orderID), userID, productCode, productFamily)
+	if err != nil {
+		return nil, false, err
+	}
+
+	// 8) 4개 테이블 변경 사항을 한 번에 확정
+	if err := tx.Commit(); err != nil {
+		return nil, false, err
+	}
+
+	return &createOrderResponse{
+		OrderID:          uint64(orderID),
+		Key:              licenseKey,
+		ProductFamily:    productFamily,
+		ProductName:      productName,
+		RemainingBalance: newBalance,
+	}, false, nil
+}
+
+// insertUniqueLicenseKey는 무작위 CD-Key를 만들어 license_keys에 저장한다.
+func insertUniqueLicenseKey(tx *sql.Tx, orderID, userID uint64, productCode, productFamily string) (string, error) {
+	keyQuery := `
+		INSERT INTO license_keys (license_key, order_id, user_id, product_code, status)
+		VALUES (?, ?, ?, ?, 'UNUSED')
+	`
+	for attempt := 0; attempt < maxKeyGenAttempts; attempt++ {
+		key, err := generateLicenseKey(productFamily)
+		if err != nil {
+			return "", err
+		}
+
+		if _, err := tx.Exec(keyQuery, key, orderID, userID, productCode); err != nil {
+			var mysqlErr *mysql.MySQLError
+			if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 && strings.Contains(mysqlErr.Message, "uk_license_keys_key") {
+				continue
+			}
+			return "", err
+		}
+		return key, nil
+	}
+	return "", errors.New("CD-Key 발급 재시도 횟수를 초과했습니다.")
+}
+
+// generateLicenseKey는 {제품군}-XXXX-XXXX-XXXX 형식의 무작위 CD-Key를 생성한다.
+func generateLicenseKey(productFamily string) (string, error) {
+	max := big.NewInt(int64(len(licenseKeyAlphabet)))
+	parts := make([]string, 3)
+
+	for i := 0; i < 3; i++ {
+		buf := make([]byte, 4)
+		for j := 0; j < 4; j++ {
+			n, err := rand.Int(rand.Reader, max)
+			if err != nil {
+				return "", err
+			}
+			buf[j] = licenseKeyAlphabet[n.Int64()]
+		}
+		parts[i] = string(buf)
+	}
+
+	return fmt.Sprintf("%s-%s-%s-%s", productFamily, parts[0], parts[1], parts[2]), nil
+}
+
+// 3. 핸들러 계층: 로그인 확인 · 헤더/JSON 검사 · HTTP 상태 코드 응답 담당
+type OrderHandler struct {
+	store     *OrderStore
+	authStore *AuthStore
+}
+
+func NewOrderHandler(store *OrderStore, authStore *AuthStore) *OrderHandler {
+	return &OrderHandler{
+		store:     store,
+		authStore: authStore,
+	}
+}
+
+// HandleCreateOrder는 POST /api/orders 요청을 처리한다.
+func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request) {
+	user, ok := authenticateRequest(w, r, h.authStore)
+	if !ok {
+		return
+	}
+
+	idempotencyKey := strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if idempotencyKey == "" || len(idempotencyKey) > maxIdempotencyKeyLen {
+		writeError(w, http.StatusBadRequest, "유효한 Idempotency-Key 헤더가 필요합니다.")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	defer r.Body.Close()
+
+	var req createOrderRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "잘못된 JSON 형식입니다.")
+		return
+	}
+
+	productCode := strings.TrimSpace(req.ProductCode)
+	if productCode == "" {
+		writeError(w, http.StatusBadRequest, "상품 코드를 입력해 주세요.")
+		return
+	}
+
+	result, replayed, err := h.store.CreateOrder(user.ID, productCode, idempotencyKey)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrWalletNotFound), errors.Is(err, ErrProductNotFound):
+			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, ErrInsufficientBalance):
+			writeError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, ErrOutOfStock), errors.Is(err, ErrIdempotencyConflict):
+			writeError(w, http.StatusConflict, err.Error())
+		default:
+			log.Printf("주문 처리 중 DB 오류 (user_id=%d, product_code=%s): %v", user.ID, productCode, err)
+			writeError(w, http.StatusInternalServerError, "주문 처리 중 오류가 발생했습니다.")
+		}
+		return
+	}
+
+	status := http.StatusCreated
+	if replayed {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, result)
+}
