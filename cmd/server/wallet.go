@@ -88,21 +88,6 @@ type chargeRequest struct {
 	Amount int64 `json:"amount"`
 }
 
-type errorResponse struct {
-	Error string `json:"error"`
-}
-
-// 3. 공통 JSON 응답 보조 함수 (auth.go에서도 함께 사용)
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, errorResponse{Error: msg})
-}
-
 // 4. 핸들러 계층: 로그인 세션 확인·요청 검사·JSON 응답 담당
 type WalletHandler struct {
 	store     *WalletStore
@@ -116,31 +101,9 @@ func NewWalletHandler(store *WalletStore, authStore *AuthStore) *WalletHandler {
 	}
 }
 
-// authenticate는 요청 쿠키의 session_id로 로그인한 회원을 확인한다.
-func (h *WalletHandler) authenticate(w http.ResponseWriter, r *http.Request) (*userRecord, bool) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil || cookie.Value == "" {
-		writeError(w, http.StatusUnauthorized, "로그인이 필요합니다.")
-		return nil, false
-	}
-
-	user, err := h.authStore.FindUserBySessionID(cookie.Value)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			clearSessionCookie(w)
-			writeError(w, http.StatusUnauthorized, "로그인이 만료되었거나 유효하지 않습니다.")
-			return nil, false
-		}
-		writeError(w, http.StatusInternalServerError, "로그인 상태 확인 중 오류가 발생했습니다.")
-		return nil, false
-	}
-
-	return user, true
-}
-
 // HandleGetWallet은 GET /api/wallet 요청을 처리한다.
 func (h *WalletHandler) HandleGetWallet(w http.ResponseWriter, r *http.Request) {
-	user, ok := h.authenticate(w, r)
+	user, ok := authenticateRequest(w, r, h.authStore)
 	if !ok {
 		return
 	}
@@ -160,7 +123,7 @@ func (h *WalletHandler) HandleGetWallet(w http.ResponseWriter, r *http.Request) 
 
 // HandleChargeWallet은 POST /api/wallet/charge 요청을 처리한다.
 func (h *WalletHandler) HandleChargeWallet(w http.ResponseWriter, r *http.Request) {
-	user, ok := h.authenticate(w, r)
+	user, ok := authenticateRequest(w, r, h.authStore)
 	if !ok {
 		return
 	}

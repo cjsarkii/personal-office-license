@@ -415,24 +415,34 @@ func clearSessionCookie(w http.ResponseWriter) {
 	})
 }
 
-// HandleMe는 GET /api/auth/me 요청을 처리한다.
-// 브라우저가 보낸 쿠키의 session_id가 DB에 살아있는지 확인해 현재 로그인 정보를 돌려준다.
-func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
+// authenticateRequest는 요청 쿠키의 session_id로 로그인한 회원을 확인한다.
+// 인증이 필요한 핸들러(내 정보, 지갑, 주문, 환불 등)에서 공통으로 사용한다.
+func authenticateRequest(w http.ResponseWriter, r *http.Request, authStore *AuthStore) (*userRecord, bool) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || cookie.Value == "" {
 		writeError(w, http.StatusUnauthorized, "로그인이 필요합니다.")
-		return
+		return nil, false
 	}
 
-	user, err := h.store.FindUserBySessionID(cookie.Value)
+	user, err := authStore.FindUserBySessionID(cookie.Value)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			// DB에 없거나 만료된 쿠키는 브라우저에서도 지워 불필요한 재전송을 막는다.
 			clearSessionCookie(w)
 			writeError(w, http.StatusUnauthorized, "로그인이 만료되었거나 유효하지 않습니다.")
-			return
+			return nil, false
 		}
 		writeError(w, http.StatusInternalServerError, "로그인 상태 확인 중 오류가 발생했습니다.")
+		return nil, false
+	}
+
+	return user, true
+}
+
+// HandleMe는 GET /api/auth/me 요청을 처리한다.
+func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
+	user, ok := authenticateRequest(w, r, h.store)
+	if !ok {
 		return
 	}
 
