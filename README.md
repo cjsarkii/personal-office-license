@@ -8,13 +8,20 @@
 - **Infra & DB:** Rocky Linux 10.2 (VMware), MariaDB, Nginx
 
 ## 프로젝트 진행 간 작성한 기록
+
 ### 전체 기록
-* [프로젝트 진행 일지](docs/devlog.md)
-* [발생한 문제와 해결 과정 기록](docs/troubleshooting.md)
+
+| 구분 | 내용 |
+| :--- | :--- |
+| [프로젝트 진행 일지](./docs/devlog.md) | 날짜별 구현 기능, 테이블 설계, 동작 검증 내역 기록 |
+| [발생한 문제와 해결 과정 기록](./docs/troubleshooting.md) | 개발 중 겪은 오류 해결, 구조 개선, 방식 비교와 결정 이유 기록 |
+| [학습 노트](./docs/study_notes.md) | 처음 접한 DB·Go 키워드와 동작 원리를 쉬운 상황과 예시로 정리 |
 
 ### 중간 기록
-* [1차 중간 점검 (인증 · HTTP 통신 원리)](docs/checkpoint_01_auth_http.md)
 
+| 구분 | 내용 |
+| :--- | :--- |
+| [1차 중간 점검 (인증 · HTTP 통신 흐름 정리)](./docs/checkpoint_01_auth_http.md) | 회원 인증(세션 쿠키)과 브라우저 ↔ Go 소켓 통신 전체 흐름 복기 |
 ## API 목록
 
 ### GET
@@ -32,6 +39,7 @@
 | `/api/auth/signup` | 회원가입 (비밀번호 암호화, 회원 저장 및 0원 지갑 동시 생성) |
 | `/api/auth/login` | 로그인 검증, DB 세션 생성 및 `HttpOnly` 세션 쿠키 발급 |
 | `/api/auth/logout` | DB 세션 삭제 및 브라우저 세션 쿠키 즉시 만료 |
+| `/api/orders` | 세션 쿠키·`Idempotency-Key` 확인 후 상품 구매, 포인트·재고 차감 및 CD-Key 발급 |
 
 - **공통 에러 응답:** 상황별 HTTP 상태 코드(`400`, `401`, `404`, `405`, `409` 등)와 `{"error": "사유"}` 반환
 

@@ -426,6 +426,171 @@ flowchart LR
 1. **DB 반영 확인:** `products` 테이블 생성 및 9종 상품·초기 재고(10개)·`sort_order`(1~9) 확인
    ![products 테이블 반영 확인](./images/2026-12-14_products_db.png)
 2. **API 응답 및 메서드 차단 확인:** `curl`로 `GET /api/products` `200 OK` 9종 순서 응답, `POST /api/products` `405 Method Not Allowed` 확인
-   ![GET /api/products curl 검증](./images/2026-12-14_products_curl.png)
-3. **스토어 화면 DB 연동 및 재고 상태 확인:** DB 재고를 `10 → 3 → 0`으로 변경한 뒤 새로고침 없이 탭 전환만으로 `잔여 10개(초록)` · `잔여 3개(노랑)` · `품절(빨강·구매 버튼 비활성화)` 반영 및 네트워크 탭 `products 200` 호출 확인 (확인 후 재고 10개 복구)
-   ![스토어 실시간 재고 연동 확인](./images/2026-12-14_store_stock_ui.png)
+
+    | GET /api/products 정상 응답 (200 OK) | POST /api/products 차단 (405 Method Not Allowed) |
+    | :--- | :--- |
+    | ![GET /api/products 200 OK](./images/2026-12-14_products_get_200.png) | ![POST /api/products 405 차단](./images/2026-12-14_products_post_405.png) |
+
+3. **스토어 화면 DB 연동 및 재고 상태 확인**
+
+   * **DB 재고 수정:** MariaDB `products` 테이블의 퍼스널워드 3종 재고를 `10 / 10 / 10`에서 `0 / 3 / 10`으로 변경
+
+     | 변경 전 (초기 재고 10 / 10 / 10) | 변경 후 (테스트 재고 0 / 3 / 10) |
+     | :--- | :--- |
+     | ![DB 재고 변경 전](./images/2026-12-14_products_stock_db_before.png) | ![DB 재고 변경 후](./images/2026-12-14_products_stock_db_after.png) |
+
+   * **기존 스토어 화면 확인:** DB 수정 직후에도 새로고침 전 열려 있던 스토어 화면은 기존 재고(`10 / 10 / 10`)를 유지하고 있으며, 개발자 도구 네트워크 탭은 비어 있는 상태 확인
+
+     ![기존 스토어 화면](./images/2026-12-14_products_store_before.png)<br>
+     *▲ DB 수정 직후 기존 재고(10 / 10 / 10)가 유지된 스토어 화면과 비어 있는 네트워크 탭*
+
+   * **홈 탭 이동:** 페이지 새로고침 없이 상단 홈 탭으로 이동 (별도 네트워크 요청 없음 확인)
+
+     ![홈 탭 이동 화면](./images/2026-12-14_products_tab_home.png)<br>
+     *▲ 새로고침 없이 홈 탭으로 이동한 상태 (네트워크 요청 없음)*
+
+   * **스토어 탭 재진입 및 실시간 반영 확인:** 스토어 탭으로 돌아오자 새로고침 없이 `GET /api/products` (`200 OK`)가 자동 호출되며 품절(빨강 · 구매 버튼 비활성화) · 잔여 3개(노랑) · 잔여 10개(초록)로 즉시 갱신 (확인 후 재고 10개 복구)
+
+     ![스토어 탭 전환 후 실시간 반영](./images/2026-12-14_products_store_after.png)<br>
+     *▲ 스토어 탭 전환만으로 GET /api/products 200 OK 호출 및 변경된 재고(품절 / 3 / 10) 즉시 반영*
+
+## 날짜: 2026-12-15
+
+### 1. orders · license_keys 테이블 설계 및 생성
+
+상품 구매 이력과 발급된 CD-Key를 저장하기 위해 `db/schema_005_orders.sql`과 `db/schema_006_license_keys.sql`을 작성하고 MariaDB에 반영.
+
+```mermaid
+erDiagram
+    direction LR
+    users ||--o{ orders : "회원이 여러 주문 가능"
+    products ||--o{ orders : "상품이 여러 주문에 포함"
+    orders ||--|| license_keys : "주문 1건당 CD-Key 1개"
+    users ||--o{ license_keys : "키 소유 회원"
+    products ||--o{ license_keys : "발급 대상 상품"
+
+    orders {
+        bigint id PK
+        bigint user_id FK
+        varchar product_code FK
+        bigint price
+        varchar status
+        varchar idempotency_key
+        datetime created_at
+        datetime refunded_at
+    }
+    license_keys {
+        bigint id PK
+        varchar license_key UK
+        bigint order_id UK, FK
+        bigint user_id FK
+        varchar product_code FK
+        varchar status
+        datetime created_at
+        datetime activated_at
+        datetime revoked_at
+    }
+```
+
+* **`db/schema_005_orders.sql` (`orders` 테이블)**
+  * **구매 당시 결제 금액**(`price`)을 별도로 저장해 상품 가격이 바뀌어도 당시 결제 금액 기준으로 기록 유지
+  * `UNIQUE KEY (user_id, idempotency_key)`로 같은 회원의 동일 중복 결제 방지 키 재요청을 DB 차원에서 차단
+  * 주문 상태(`status`)는 `CHECK` 제약으로 `PAID`, `REFUNDED`만 허용하고, 회원·상품 참조에 `ON DELETE RESTRICT`를 걸어 주문 이력이 남은 데이터의 임의 삭제 방지
+* **`db/schema_006_license_keys.sql` (`license_keys` 테이블)**
+  * `license_key`에 `UNIQUE KEY`를 걸어 중복 키 발급을 막고, `order_id`에도 `UNIQUE KEY`를 걸어 주문 1건당 키 1개만 발급되도록 보장
+  * 키 상태(`status`)는 `CHECK` 제약으로 `UNUSED`, `ACTIVATED`, `REVOKED`만 허용하고 발급·인증·회수 시각 컬럼 분리
+
+---
+
+### 2. 학습 노트 신설 (docs/study_notes.md, README.md)
+
+진행 일지·트러블슈팅과 별개로 개발 중 생소한 개념과 동작 원리를 쉽게 정리해 두기 위해 학습 노트 문서를 추가.
+
+* `docs/study_notes.md`: DB 인덱스(`KEY`), `UNIQUE KEY`, `CONSTRAINT`의 역할과 동작 흐름을 표·다이어그램·코드 예시로 정리
+* `README.md`: 기록 문서(전체 기록) 목록에 학습 노트 링크 추가
+
+---
+
+### 3. Go 공용 함수 분리 (response.go · auth.go · wallet.go)
+
+* JSON 응답 전송이나 로그인 쿠키 확인처럼 여러 API에서 반복해서 쓰는 공용 함수를 별도로 정리할 필요성 확인.
+* 공용 함수를 따로 모아 두지 않고 각 기능 파일 안에 직접 작성하다 보니 비슷한 코드가 중복되고 수정 시 누락될 위험이 커져, 역할에 맞는 파일로 분리해 한곳에서 불러 쓰도록 정리.
+
+| 파일 | 변경 내용 |
+| :--- | :--- |
+| `cmd/server/response.go` | `wallet.go`에 있던 `errorResponse`, `writeJSON`, `writeError`를 **JSON 응답 전용 파일**로 분리 |
+| `cmd/server/auth.go` | **로그인 쿠키 확인 로직**을 공용 함수 `authenticateRequest`로 모으고, `HandleMe`도 같은 함수를 호출하도록 통일 |
+| `cmd/server/wallet.go` | 이동한 함수 4개를 제거하고 `HandleGetWallet`, `HandleChargeWallet`에서 `authenticateRequest` 호출로 변경 |
+
+---
+
+---
+
+### 4. cmd/server/order.go 작성 및 상품 구매 API(POST /api/orders) 구현
+
+로그인한 회원이 가상 포인트로 상품을 구매하고 CD-Key를 발급받는 `POST /api/orders` API를 구현하고 `cmd/server/main.go`에 연결. 하나의 트랜잭션 안에서 지갑 잔액·재고·주문·CD-Key 4개 테이블을 함께 처리하고, `Idempotency-Key` 헤더로 중복 결제를 차단.
+
+```mermaid
+flowchart LR
+    A["클라이언트<br/>POST /api/orders<br/>(쿠키 · Idempotency-Key)"] --> B["order.go<br/>OrderHandler · OrderStore"]
+    B --> C["1. 지갑 잠금<br/>(wallets FOR UPDATE)"]
+    C --> D["2. 중복 키 확인<br/>(orders 조회)"]
+    D --> E["3. 상품 잠금 · 검증<br/>(products FOR UPDATE)"]
+    E --> F["4. 차감 · 저장 확정<br/>(지갑 · 재고 · 주문 · 키)"]
+```
+
+**DB**
+
+| 이름 | 역할 |
+| :--- | :--- |
+| `OrderStore` | `*sql.DB` 연결 풀을 공유해 주문 생성·차감·키 발급 트랜잭션 담당 |
+| `CreateOrder` | 지갑 잠금 → 중복 키 확인 → 상품 잠금·재고/잔액 검증 → 포인트·재고 차감 → 주문·CD-Key 저장을 하나의 트랜잭션으로 확정 |
+| `insertUniqueLicenseKey` | 발급한 CD-Key를 `license_keys`에 저장하며, 키 중복(`1062`) 시 최대 3회 재시도 |
+| `generateLicenseKey` | `crypto/rand`로 혼동 쉬운 글자(`0`, `1`, `O`, `I`, `L`)를 제외한 `{제품군}-XXXX-XXXX-XXXX` 키 생성 |
+
+**JSON**
+
+| 이름 | 역할 |
+| :--- | :--- |
+| `createOrderRequest` | 구매 요청 구조체 (`product_code`) |
+| `createOrderResponse` | 구매 완료 응답 구조체 (`order_id`, `key`, `product_family`, `product_name`, `remaining_balance`) |
+
+**HTTP**
+
+| 이름 | 역할 |
+| :--- | :--- |
+| `OrderHandler` | `OrderStore`와 `AuthStore`를 전달받아 구매 요청 처리 |
+| `HandleCreateOrder` | 로그인 쿠키·`Idempotency-Key` 헤더·JSON 본문 검사 후 상황별 상태 코드(`201`, `200`, `400`, `401`, `404`, `409`, `500`) 응답 |
+
+**동작 검증 (`go run -race ./cmd/server`): `테스트를 위해 계정 2개(buyer_a, buyer_b) 가입 -> 로그인 후 세션쿠키를 txt파일로 저장(/tmp/cookie_a.txt, /tmp/cookie_b.txt) -> 각 경우에 대한 테스트 진행`**
+
+1. **기본 방어 코드 차단 확인:** 비로그인(`401`), `Idempotency-Key` 헤더 누락(`400`), 없는 상품 코드(`404`), 잔액 부족(`400`) 요청 차단 확인
+
+   | 비로그인 요청 차단 (401) | Idempotency-Key 누락 차단 (400) |
+   | :--- | :--- |
+   | ![비로그인 주문 차단 401](./images/2026-12-15_order_err_401.png) | ![Idempotency-Key 누락 400](./images/2026-12-15_order_err_no_key.png) |
+
+   | 없는 상품 코드 차단 (404) | 잔액 부족 차단 (400) |
+   | :--- | :--- |
+   | ![없는 상품 코드 404](./images/2026-12-15_order_err_not_found.png) | ![잔액 부족 400](./images/2026-12-15_order_err_balance.png) |
+
+2. **정상 구매 및 4개 테이블 반영 확인:** **`buyer_a` 50000포인트 충전 후** `WORD-STD` 구매 시 `201 Created` 응답과 함께 지갑 차감, 재고 1개 감소, `orders`(`PAID`) 및 `license_keys`(`UNUSED`) 동시 생성 확인
+
+   | 정상 구매 응답 (201 Created) | 4개 테이블 동시 반영 (MariaDB) |
+   | :--- | :--- |
+   | ![정상 구매 201 응답](./images/2026-12-15_order_create_201.png) | ![구매 후 4개 테이블 반영](./images/2026-12-15_order_create_db.png) |
+
+3. **`Idempotency-Key` 중복 결제 방지 확인**
+
+   * 같은 키·같은 상품 재요청 시 추가 차감 없이 기존 주문 번호와 CD-Key 재응답(`200 OK`), 같은 키·다른 상품 요청 시 `409 Conflict` 차단
+   * 동일 키로 5개 요청을 동시에 전송해도 1건만 결제(`201`), 나머지 4건은 재응답(`200`)으로 딱 1번만 차감 확인
+
+   | 단건 재요청 (200) · 타 상품 변조 차단 (409) | 동일 키 5건 동시 요청 (201 1건 · 200 4건) |
+   | :--- | :--- |
+   | ![중복 키 재요청 및 변조 차단](./images/2026-12-15_order_idem_single.png) | ![동일 키 5건 동시 요청](./images/2026-12-15_order_idem_burst.png) |
+
+4. **재고 1개 동시 경합 확인:** `WORD-STD` 재고 1개 상태에서 `buyer_a` · `buyer_b` 동시 구매 시 `-race` 경고 없이 1명만 구매 성공(`201`)하고 나머지 1명은 품절 차단(`409`) 확인
+
+   | 재고 1개 동시 구매 응답 (201 · 409) | 경합 후 DB 잔액 · 재고 확인 |
+   | :--- | :--- |
+   | ![재고 1개 동시 경합 201 409](./images/2026-12-15_order_race_after.png) | ![경합 후 DB 잔액 재고](./images/2026-12-15_order_race_db.png) |

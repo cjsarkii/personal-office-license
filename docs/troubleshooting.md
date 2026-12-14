@@ -275,3 +275,37 @@ flowchart LR
   | *▲ 기본 키 알파벳순으로 엔터프라이즈부터 역순 표시* | *▲ sort_order 기준으로 스탠다드부터 순차 표시* |
 
 * **기억할 점:** DB에 데이터를 넣은 순서는 조회 순서로 보장되지 않으므로, 화면 노출 순서가 중요하면 정렬 기준 컬럼과 `ORDER BY`를 반드시 함께 사용한다.
+
+## 날짜: 2026-12-15
+
+### 1. 재고 1개 동시 구매 시 품절(409) 대신 서버 오류(500 · Deadlock) 발생
+
+* **문제:** 남은 재고가 1개인 상품(`WORD-STD`)에 서로 다른 두 회원(`buyer_a`, `buyer_b`)이 동시에 구매 요청을 보내자, 한 명은 정상 구매(`201`)되고 다른 한 명에게는 품절 안내(`409`) 대신 서버 내부 오류(`500`, `"주문 처리 중 오류가 발생했습니다."`) 발생. 서버 로그 확인 결과 MariaDB 교착 상태(`Error 1213: Deadlock found when trying to get lock`) 기록
+
+![서버 터미널 Deadlock 로그](./images/2026-12-15_order_deadlock_log.png)<br>
+*▲ 핸들러 기본 오류 분기에 로그를 추가해 확인한 MariaDB Error 1213 (Deadlock) 발생 로그*
+
+* **원인**
+  * `CreateOrder`의 2단계 중복 키 조회(`orders`) 쿼리 끝에 `FOR UPDATE`를 붙여 두면, 조건에 맞는 주문 행이 아직 없을 때 MariaDB가 다른 요청이 끼어들지 못하도록 `orders` 테이블의 빈 구간까지 함께 잠근다.
+  * 서로 다른 두 회원이 동시에 구매를 요청하면 둘 다 2단계에서 `orders` 빈 구간을 잠근 채 3단계 상품(`products`) 잠금으로 넘어간다.
+  * 먼저 상품을 잠근 `buyer_a`가 6단계에서 `orders`에 새 주문을 저장(`INSERT`)하려 하면 `buyer_b`가 쥔 `orders` 빈 구간 잠금 때문에 대기하고, `buyer_b`는 `buyer_a`가 쥔 `products` 잠금 때문에 대기하며 서로 길이 막힌다.
+  * MariaDB가 이 교착 상태(Deadlock)를 감지해 한쪽 트랜잭션을 강제 취소(`Error 1213`)하면서 Go 핸들러의 기본 오류 분기로 빠져 `500` 응답을 내려보낸다.
+
+```mermaid
+flowchart LR
+    A["buyer_a<br/>(orders 빈 구간 + products 잠금 보유)"] -- "orders INSERT 시도<br/>(buyer_b 잠금 대기)" --> B["buyer_b<br/>(orders 빈 구간 잠금 보유)"]
+    B -- "products 잠금 시도<br/>(buyer_a 잠금 대기)" --> A
+```
+
+* **해결**
+  * 1단계에서 이미 본인 지갑(`wallets`)에 `FOR UPDATE` 행 잠금을 걸어 같은 회원의 동시 구매 요청을 순서대로 처리하고 있으므로, 2단계 `orders` 중복 키 조회에서 불필요한 `FOR UPDATE`를 제거해 일반 `SELECT`로 변경한다.
+  * 예상하지 못한 DB 오류가 발생했을 때 원인을 바로 확인할 수 있도록 `HandleCreateOrder`의 `default:` 분기에 `log.Printf` 서버 로그 출력을 추가한다.
+
+| Before (`orders` 조회에 `FOR UPDATE` 포함) | After (`orders` 조회를 일반 `SELECT`로 변경) |
+| :--- | :--- |
+| ![Deadlock 500 발생](./images/2026-12-15_order_race_before.png) | ![재고 1개 경합 201·409 정상 처리](./images/2026-12-15_order_race_after.png) |
+| *▲ 1명 성공(201), 1명 교착 상태로 서버 오류(500) 응답* | *▲ 1명 성공(201), 1명 품절 안내(409) 정상 응답* |
+
+* **기억할 점**
+  * 아직 행이 없는 조회 조건에 `FOR UPDATE`를 걸면 빈 구간까지 넓게 잠겨 서로 다른 회원의 동시 요청끼리 교착 상태(Deadlock)를 일으킬 수 있으므로, 꼭 필요한 행에만 최소한으로 잠금을 건다.
+  * 사용자에게는 안전한 일반 오류 문구(`500`)만 응답하더라도, 서버 터미널에는 실제 DB 오류 원인을 로그로 남겨야 장애 원인을 빠르게 파악할 수 있다.
