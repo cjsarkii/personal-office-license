@@ -180,7 +180,8 @@
         <form id="lookupForm">
           <div class="form-group">
             <label class="form-label" for="lookupKeyInput">CD-Key</label>
-            <input class="form-input" id="lookupKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX" autocomplete="off" />
+            <input class="form-input" id="lookupKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX"
+              autocomplete="off" />
           </div>
           <button class="btn btn-primary btn-full" type="submit">상태 조회</button>
         </form>
@@ -202,6 +203,11 @@
           </ul>
         </div>
 
+        <div class="empty-state hidden" id="activateLoginNotice">
+          <p style="margin-bottom: 14px;">정품 인증은 구매한 계정으로 로그인한 회원만 이용할 수 있습니다.</p>
+          <button class="btn btn-primary" data-goto="login" type="button">로그인하러 가기</button>
+        </div>
+
         <form id="activateForm">
           <div class="form-group">
             <label class="form-label" for="activateFamily">프로그램 선택</label>
@@ -213,7 +219,8 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="activateKeyInput">CD-Key</label>
-            <input class="form-input" id="activateKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX" required />
+            <input class="form-input" id="activateKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX"
+              autocomplete="off" />
           </div>
           <button class="btn btn-primary btn-full" type="submit">정품 인증하기</button>
         </form>
@@ -250,7 +257,8 @@
         <form id="refundForm">
           <div class="form-group">
             <label class="form-label" for="refundKeyInput">CD-Key</label>
-            <input class="form-input" id="refundKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX" required />
+            <input class="form-input" id="refundKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX"
+              autocomplete="off" />
           </div>
           <button class="btn btn-danger btn-full" type="submit">환불 신청하기</button>
         </form>

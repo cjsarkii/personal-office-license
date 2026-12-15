@@ -134,6 +134,18 @@ function switchView(viewName) {
     viewName = "login";
   }
 
+  if (state.activeTab !== viewName) {
+    if (state.activeTab === "lookup") {
+      document.getElementById("lookupKeyInput").value = "";
+    }
+    if (state.activeTab === "activate") {
+      document.getElementById("activateKeyInput").value = "";
+      updateDownloadBox(null);
+    }
+    if (state.activeTab === "refund") {
+      document.getElementById("refundKeyInput").value = "";
+    }
+  }
   state.activeTab = viewName;
 
   document.querySelectorAll(".view-section").forEach((sec) => {
@@ -147,6 +159,11 @@ function switchView(viewName) {
   if (viewName === "store") {
     loadProducts();
   }
+
+  if (viewName === "activate") {
+    renderActivateView();
+  }
+
   if (viewName === "refund") {
     renderRefundView();
   }
@@ -172,8 +189,16 @@ function renderAuthUI() {
     document.getElementById("headerUserName").textContent = (state.user.name || state.user.username) + "님";
   }
 
+  renderActivateView();
   renderRefundView();
   renderMyPage();
+}
+
+function renderActivateView() {
+  const isLoggedIn = Boolean(state.user);
+  document.getElementById("activateLoginNotice").classList.toggle("hidden", isLoggedIn);
+  document.getElementById("activateForm").classList.toggle("hidden", !isLoggedIn);
+  document.getElementById("downloadBox").classList.toggle("hidden", !isLoggedIn);
 }
 
 function renderRefundView() {
@@ -442,22 +467,28 @@ document.getElementById("lookupForm").addEventListener("submit", async (e) => {
 });
 
 /* 정품 인증 -> 다운로드 버튼 활성화 */
+/* activateForm submit 핸들러 수정 (빈 값 중앙 팝업 안내 + 성공 시 입력창 초기화) */
 document.getElementById("activateForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const productFamily = document.getElementById("activateFamily").value;
   const key = document.getElementById("activateKeyInput").value.trim();
-  if (!key) return;
+  if (!key) {
+    showToast("인증할 CD-Key를 입력해 주세요.", "error");
+    return;
+  }
 
   try {
     const data = await apiRequest("/api/keys/activate", {
       method: "POST",
       body: JSON.stringify({ product_family: productFamily, key })
     });
+    document.getElementById("activateKeyInput").value = "";
     updateDownloadBox({
       product_family: data.product_family || productFamily,
       product_name: data.product_name || productFamily + " 오피스"
     });
     showToast("정품 인증이 완료되었습니다. 다운로드 버튼이 활성화되었습니다.", "success");
+    await loadOrders();
   } catch (err) {
     updateDownloadBox(null);
     showToast(err.message, "error");
@@ -526,6 +557,12 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
     state.balance = 0;
     state.myKeys = [];
     state.ordersError = "";
+
+    document.getElementById("lookupKeyInput").value = "";
+    document.getElementById("activateKeyInput").value = "";
+    document.getElementById("refundKeyInput").value = "";
+    updateDownloadBox(null);
+
     renderAuthUI();
     showToast("로그아웃되었습니다.", "success");
     switchView("home");
