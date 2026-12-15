@@ -309,3 +309,31 @@ flowchart LR
 * **기억할 점**
   * 아직 행이 없는 조회 조건에 `FOR UPDATE`를 걸면 빈 구간까지 넓게 잠겨 서로 다른 회원의 동시 요청끼리 교착 상태(Deadlock)를 일으킬 수 있으므로, 꼭 필요한 행에만 최소한으로 잠금을 건다.
   * 사용자에게는 안전한 일반 오류 문구(`500`)만 응답하더라도, 서버 터미널에는 실제 DB 오류 원인을 로그로 남겨야 장애 원인을 빠르게 파악할 수 있다.
+
+---
+
+### 2. 새로고침(F5) 시 마이페이지 CD-Key 보관함이 비워지는 현상
+* **문제:** 상품 구매 직후에는 마이페이지의 내 라이선스 보관함에 발급된 CD-Key가 정상 표시되지만, 브라우저를 새로고침(F5)하면 회원 정보와 보유 포인트는 유지되는 반면 라이선스 보관함만 빈 상태로 초기화
+* **원인**
+  * 브라우저를 새로고침하면 자바스크립트 메모리 변수(`state`)가 전부 초기화된다.
+  * 회원 정보(`GET /api/auth/me`)와 보유 포인트(`GET /api/wallet`)는 새로고침 직후 DB에서 다시 불러오는 API가 연결되어 복구되지만, 내 라이선스 목록은 조회 API 없이 구매 직후 브라우저 배열(`state.myKeys`)에만 임시로 담아 두는 구조다.
+  * MariaDB(`orders`, `license_keys`)에는 구매 기록이 정상 저장되어 있지만 새로고침 후 다시 읽어올 경로가 없어 초기화된 빈 배열이 그대로 화면에 출력된다.
+* **해결**
+  * `cmd/server/order.go`에 로그인 회원의 주문과 CD-Key 목록을 최신순으로 조회하는 `ListOrdersByUser`와 `HandleListOrders`를 추가하고, `cmd/server/main.go`에 `GET /api/orders` 주소를 연결한다.
+  * `web/app.js`에 `loadOrders()`를 추가해 새로고침(`checkAuth`), 로그인 직후, 마이페이지 탭 진입, 상품 구매 완료 시마다 DB 기준으로 보관함을 다시 불러오도록 변경한다.
+
+  ```mermaid
+  flowchart LR
+      A["브라우저 새로고침 (F5)<br/>state.myKeys 초기화"] --> B["checkAuth · loadOrders<br/>GET /api/orders 호출"]
+      B --> C[("MariaDB<br/>orders · license_keys · products")]
+      C --> D["마이페이지 CD-Key 보관함 복구"]
+  ```
+
+  | Before (조회 API 미연동 — 새로고침 시 보관함 초기화) | After (`GET /api/orders` 연동 — 새로고침 후에도 유지) |
+  | --- | --- |
+  | ![새로고침 후 보관함 초기화](./images/2026-12-15_mypage_orders_empty_before.png) | ![새로고침 후 보관함 유지](./images/2026-12-15_mypage_orders_persist2.png) |
+  | *▲ 회원 정보와 포인트는 유지되지만 라이선스 보관함만 비워진 상태* | *▲ 새로고침 후에도 DB에서 본인 CD-Key와 주문번호·구매일시 유지* |
+
+* **기억할 점**
+  * 브라우저 메모리 변수는 새로고침하면 사라지는 임시 공간이므로, 결제 내역이나 발급된 CD-Key처럼 유지되어야 하는 데이터는 반드시 DB 조회 API로 다시 복구해야 한다.
+  * 구매 직후에도 화면에 임시 값만 덧붙이지 않고 서버의 최신 재고(`GET /api/products`)와 주문 목록(`GET /api/orders`)을 함께 다시 받아와야 DB와 화면 상태가 어긋나지 않는다.
