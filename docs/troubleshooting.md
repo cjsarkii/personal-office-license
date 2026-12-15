@@ -413,7 +413,7 @@ flowchart LR
 
   | 개선 전 (Before) | 개선 후 (After) |
   | --- | --- |
-  | ![인증 완료 키에 정품 인증 버튼 노출](./images/2026-12-16_mypage_download_before.png) |  |
+  | ![개선 전](./images/2026-12-16_mypage_download_before.png) | ![개선 후](./images/2026-12-16_mypage_download_after.png) |
   | *▲ ACTIVATED 상태인데도 정품 인증 버튼이 그대로 표시* | *▲ ACTIVATED 상태에 맞춰 다운로드 버튼으로 자동 전환* |
 
 * **기억할 점:** 인증 완료처럼 한 번만 실행되는 동작의 후속 기능(다운로드)은 일회성 화면 메모리에만 의존하면 안 되고, DB에 저장된 상태를 기준으로 언제든 다시 접근할 수 있는 영구 경로를 함께 두어야 한다.

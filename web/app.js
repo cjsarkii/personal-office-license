@@ -266,19 +266,34 @@ function renderMyPage() {
     return;
   }
 
-  listEl.innerHTML = state.myKeys.map((item) => `
+  // 1~11: 키 상태에 따라 우측 액션 버튼 HTML 생성
+  listEl.innerHTML = state.myKeys.map((item) => {
+    const status = item.status || "UNUSED";
+    let actionBtnHtml = "";
+
+    if (status === "ACTIVATED") {
+      actionBtnHtml = `<button class="btn btn-green mypage-download-btn" data-name="${item.product_name}" type="button">다운로드</button>`;
+    } else if (status === "REVOKED") {
+      actionBtnHtml = `<button class="btn btn-outline" type="button" disabled>환불 완료</button>`;
+    } else {
+      actionBtnHtml = `<button class="btn btn-primary goto-activate-btn" data-family="${item.product_family}" data-key="${item.key}" type="button">정품 인증</button>`;
+    }
+
+    // 13~26: 보관함 항목 카드 렌더링
+    return `
     <div class="key-item">
       <div>
-        <div style="font-weight: 700;">${item.product_name} <span class="status-badge ${item.status || "UNUSED"}">${item.status || "UNUSED"}</span></div>
+        <div style="font-weight: 700;">${item.product_name} <span class="status-badge ${status}">${status}</span></div>
         <div class="key-code">${item.key}</div>
         <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">주문번호: ${item.order_id}${item.created_at ? " · 구매일시: " + item.created_at : ""}</div>
       </div>
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-outline copy-key-btn" data-key="${item.key}" type="button">키 복사</button>
-        <button class="btn btn-primary goto-activate-btn" data-family="${item.product_family}" data-key="${item.key}" type="button">정품 인증</button>
+        ${actionBtnHtml}
       </div>
     </div>
-  `).join("");
+  `;
+  }).join("");
 }
 
 /* 다운로드 박스 상태 갱신 */
@@ -298,9 +313,10 @@ function updateDownloadBox(productInfo) {
     return;
   }
 
+  // 1~5: 정품 인증 성공 시 다운로드 박스 활성화 및 안내 문구 갱신
   box.classList.add("ready");
   title.textContent = productInfo.product_name + " 인증 완료";
-  desc.textContent = "정품 라이선스가 확인되었습니다. 아래 버튼을 눌러 설치 파일을 내려받을 수 있습니다.";
+  desc.textContent = "정품 라이선스가 확인되었습니다. 아래 버튼이나 마이페이지 보관함에서 언제든 설치 파일을 내려받을 수 있습니다.";
   btn.disabled = false;
   btn.textContent = productInfo.product_name + " 다운로드";
 }
@@ -441,11 +457,21 @@ document.getElementById("view-mypage").addEventListener("click", async (e) => {
     return;
   }
 
+  // 1~6: 기존 정품 인증 이동 버튼 처리 (유지)
   const activateBtn = e.target.closest(".goto-activate-btn");
   if (activateBtn) {
     document.getElementById("activateFamily").value = activateBtn.dataset.family;
     document.getElementById("activateKeyInput").value = activateBtn.dataset.key;
     switchView("activate");
+    return;
+  }
+
+  // 8~13: 마이페이지 다운로드 버튼 클릭 시 동작 확인 팝업 표시 (추가)
+  const downloadBtn = e.target.closest(".mypage-download-btn");
+  if (downloadBtn) {
+    const productName = downloadBtn.dataset.name || "오피스";
+    showToast(productName + " 설치 파일 다운로드를 시작합니다. (화면 동작 확인용)", "success");
+    return;
   }
 });
 
@@ -487,7 +513,9 @@ document.getElementById("activateForm").addEventListener("submit", async (e) => 
       product_family: data.product_family || productFamily,
       product_name: data.product_name || productFamily + " 오피스"
     });
-    showToast("정품 인증이 완료되었습니다. 다운로드 버튼이 활성화되었습니다.", "success");
+    
+    // 1: 정품 인증 완료 팝업 문구에 마이페이지 상시 다운로드 안내 포함
+    showToast("정품 인증이 완료되었습니다. 아래 버튼이나 마이페이지 보관함에서 설치 파일을 다운로드할 수 있습니다.", "success");
     await loadOrders();
   } catch (err) {
     updateDownloadBox(null);
