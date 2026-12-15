@@ -524,8 +524,6 @@ erDiagram
 
 ---
 
----
-
 ### 4. cmd/server/order.go 작성 및 상품 구매 API(POST /api/orders) 구현
 
 로그인한 회원이 가상 포인트로 상품을 구매하고 CD-Key를 발급받는 `POST /api/orders` API를 구현하고 `cmd/server/main.go`에 연결. 하나의 트랜잭션 안에서 지갑 잔액·재고·주문·CD-Key 4개 테이블을 함께 처리하고, `Idempotency-Key` 헤더로 중복 결제를 차단.
@@ -594,3 +592,117 @@ flowchart LR
    | 재고 1개 동시 구매 응답 (201 · 409) | 경합 후 DB 잔액 · 재고 확인 |
    | :--- | :--- |
    | ![재고 1개 동시 경합 201 409](./images/2026-12-15_order_race_after.png) | ![경합 후 DB 잔액 재고](./images/2026-12-15_order_race_db.png) |
+
+---
+
+### 5. 내 주문 · CD-Key 목록 조회 API(GET /api/orders) 구현 및 마이페이지 보관함 연동
+로그인한 회원이 구매한 주문과 CD-Key 목록을 DB에서 직접 불러오는 `GET /api/orders` API를 `cmd/server/order.go`에 추가하고 `cmd/server/main.go`에 연결. `web/app.js`가 새로고침·로그인·마이페이지 진입·구매 직후마다 DB 기준으로 보관함과 재고를 동기화하도록 연동.
+
+```mermaid
+flowchart LR
+    A["web/app.js<br/>새로고침 · 마이페이지 · 구매 직후"] -->|GET /api/orders| B["order.go<br/>OrderHandler · OrderStore"]
+    B -->|SELECT JOIN<br/>최신순 조회| C[("MariaDB<br/>orders · license_keys · products")]
+    C -->|본인 주문 · 키 목록| B
+    B -->|JSON 응답| A
+```
+
+**DB**
+
+| 이름 | 역할 |
+| --- | --- |
+| `ListOrdersByUser` | `orders` · `license_keys` · `products`를 조인해 로그인 회원의 주문과 CD-Key 목록을 최신순(`ORDER BY o.created_at DESC, o.id DESC`)으로 조회 (`defer rows.Close()`, `rows.Err()` 검사, 빈 슬라이스 초기화 포함) |
+
+**JSON**
+
+| 이름 | 역할 |
+| --- | --- |
+| `orderItem` | 주문 1건 응답 구조체 (`order_id`, `key`, `product_code`, `product_family`, `product_name`, `price`, `order_status`, `status`, `created_at`) |
+| `orderListResponse` | 주문 목록을 `{"orders": [...]}` 형태로 감싸는 응답 구조체 |
+
+**HTTP**
+
+| 이름 | 역할 |
+| --- | --- |
+| `HandleListOrders` | `authenticateRequest`로 세션 쿠키 확인 후 본인 주문 목록을 `200 OK` JSON으로 응답 (비로그인 시 `401`, DB 오류 시 서버 로그 출력 후 `500`) |
+
+**웹 연동 (`web/app.js`)**
+* `loadOrders()` 추가 및 `checkAuth`, 로그인 제출, `switchView("mypage")`, 상품 구매 완료 직후 호출로 DB 기준 보관함 유지
+* 마이페이지 보관함 카드에 주문번호와 구매일시(`created_at`) 함께 표시, 조회 실패 시 `ordersError` 안내 출력
+* 상품 구매 완료 직후 `loadProducts()`와 `loadOrders()`를 순서대로 실행해 잔여 재고 감소와 보관함 추가를 즉시 반영
+
+**동작 검증 (`go run -race ./cmd/server`)**
+1. **브라우저 상품 구매 및 실시간 재고 감소 확인:** 스토어에서 `퍼스널워드 프로` 구매 완료 팝업과 잔여 재고 감소(10개 → 9개) 및 잔액 부족 시 구매 차단 확인
+
+    | 상품 구매 완료 팝업 | 구매 후 스토어 실시간 재고 감소 | 보유 포인트 부족 시 차단 |
+    | --- | --- | --- |
+    | ![상품 구매 완료 팝업](./images/2026-12-15_browser_order_success.png) | ![구매 후 재고 감소](./images/2026-12-15_browser_stock_decreased.png) | ![포인트 부족 차단](./images/2026-12-15_browser_insufficient_balance.png) |
+
+2. **마이페이지 보관함 새로고침 유지 및 키 복사 확인:** 새로고침(F5) 후에도 구매한 CD-Key·주문번호·구매일시 유지 및 키 복사 버튼 정상 동작 확인
+
+    | 새로고침 후 마이페이지 보관함 유지 | CD-Key 복사 완료 팝업 |
+    | --- | --- |
+    | ![마이페이지 보관함 유지](./images/2026-12-15_mypage_orders_persist.png) | ![CD-Key 복사 완료](./images/2026-12-15_mypage_copy_key.png) |
+
+---
+
+### 6. 조회 · 인증 · 환불 입력 형식 통일 (CD-Key 기준 개선)
+초기 화면의 입력 예시 문구가 실제 발급되는 CD-Key 형식(`{제품군}-XXXX-XXXX-XXXX`)과 다르고, 환불 신청 탭만 별도로 주문번호 입력을 요구해 이용 절차가 일관되지 않던 부분 개선.
+
+* `web/index.html`: 라이선스 조회·정품 인증·환불 신청 3개 탭의 입력 예시 문구를 실제 발급 형식인 `예: WORD-XXXX-XXXX-XXXX`로 통일
+* 환불 신청 입력란의 라벨과 입력 기준을 주문번호에서 CD-Key(`refundKeyInput`)로 변경
+
+    | 개선 전 (Before) | 개선 후 (After) |
+    | --- | --- |
+    | ![환불 신청 변경 전](./images/2026-12-15_refund_input_before.png) | ![환불 신청 변경 후](./images/2026-12-15_refund_input_after.png) |
+    | *▲ 기존 주문번호 입력 방식과 임시 예시 문구* | *▲ CD-Key 입력 기준과 실제 발급 형식으로 통일* |
+
+---
+
+### 7. cmd/server/license.go 작성 및 라이선스 상태 조회 API(GET /api/keys/status) 구현
+비로그인 상태에서도 CD-Key의 제품군·제품 단계·현재 상태·마스킹된 소유자 이름을 확인할 수 있는 `GET /api/keys/status` API를 `cmd/server/license.go`로 작성하고 `cmd/server/main.go`에 연결. 브라우저 조회 결과는 중앙 팝업창으로 표시하고 닫기 시 입력창의 키를 자동 삭제하도록 구성.
+
+```mermaid
+flowchart LR
+    A["web/app.js<br/>라이선스 조회 탭"] -->|GET /api/keys/status?key=...| B["license.go<br/>LicenseHandler · LicenseStore"]
+    B -->|SELECT JOIN| C[("MariaDB<br/>license_keys · products · users")]
+    C -->|제품 · 상태 · 소유자| B
+    B -->|소유자 마스킹 후 JSON| A
+```
+
+**DB**
+
+| 이름 | 역할 |
+| --- | --- |
+| `LicenseStore` | `*sql.DB` 연결 풀을 공유해 `license_keys` 조회 담당 |
+| `GetLicenseStatus` | `license_keys` · `products` · `users`를 조인해 제품 정보, 키 상태, 소유자 이름을 조회하고 마스킹 처리 후 반환 (미존재 시 `ErrLicenseNotFound`) |
+| `maskOwnerName` | 이름 문자열을 `[]rune` 글자 단위로 분리해 첫 글자(성)만 남기고 나머지를 `*`로 변환 (한글 바이트 깨짐 방지) |
+
+**JSON**
+
+| 이름 | 역할 |
+| --- | --- |
+| `licenseStatusResponse` | 키 상태 조회 응답 구조체 (`key`, `product_family`, `product_name`, `tier`, `status`, `owner_name`) |
+
+**HTTP**
+
+| 이름 | 역할 |
+| --- | --- |
+| `LicenseHandler` | 비로그인 허용 라이선스 조회 요청 처리 (`authStore` 미연결) |
+| `HandleGetLicenseStatus` | 쿼리 파라미터 `key`의 공백 제거·대문자 정규화 및 길이 검사 후 `200`, `400`, `404`, `500` 응답 |
+
+**웹 연동 (`web/index.html`, `web/style.css`, `web/app.js`)**
+* 기존 하단 고정 결과 박스(`lookupResult`)를 제거하고 중앙 결과 팝업(`lookupModal`)으로 변경, 입력창에 `autocomplete="off"` 적용
+* 제품군(`FAMILY_LABELS`) · 제품 단계(`TIER_LABELS`) · 상태(`STATUS_LABELS`) 한글 라벨 매핑 추가
+* 팝업의 확인 버튼 클릭 또는 `ESC` 키로 닫을 때 입력창의 CD-Key와 팝업 내용을 즉시 초기화해 화면 잔류 방지
+
+**동작 검증 (`go run -race ./cmd/server`)**
+1. **브라우저 라이선스 상태 조회 팝업 확인:** CD-Key 입력 후 중앙 팝업에 제품군(`퍼스널워드 (WORD)`), 제품 단계(`프로 (PRO)`), 상태(`미사용 (UNUSED)`), 소유자 마스킹(`최**`) 표시 및 확인 클릭 시 입력창 자동 초기화 확인
+
+    ![라이선스 상태 조회 결과 팝업](./images/2026-12-15_license_lookup_modal.png)<br>
+    *▲ 비로그인 포함 조회 가능한 중앙 결과 팝업과 소유자 이름 마스킹 표시*
+
+2. **브라우저 없는 키 · 빈 키 조회 차단 확인:** 존재하지 않는 CD-Key 조회 시 오류 안내 팝업 표시 및 빈 값 입력 시 조회 차단 확인
+
+    | 존재하지 않는 키 조회 시 오류 안내 | 빈 키 입력 시 조회 차단 |
+    | --- | --- |
+    | ![없는 키 조회 오류 팝업](./images/2026-12-15_license_lookup_not_found.png) | ![빈 키 입력 조회 차단](./images/2026-12-15_license_lookup_empty.png) |
