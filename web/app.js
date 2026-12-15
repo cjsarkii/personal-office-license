@@ -11,6 +11,24 @@ const PRODUCT_FEATURES = {
   "POINT-ENT": ["브랜드 디자인 시스템 고정", "발표 파일 DRM 보호", "기업 전용 협업 템플릿"]
 };
 
+const FAMILY_LABELS = {
+  WORD: "퍼스널워드 (WORD)",
+  CELL: "퍼스널셀 (CELL)",
+  POINT: "퍼스널포인트 (POINT)"
+};
+
+const TIER_LABELS = {
+  STD: "스탠다드 (STD)",
+  PRO: "프로 (PRO)",
+  ENT: "엔터프라이즈 (ENT)"
+};
+
+const STATUS_LABELS = {
+  UNUSED: "미사용 (UNUSED)",
+  ACTIVATED: "인증 완료 (ACTIVATED)",
+  REVOKED: "환불 회수 (REVOKED)"
+};
+
 const state = {
   user: null,
   activeTab: "home",
@@ -19,6 +37,7 @@ const state = {
   productsError: "",
   balance: 0,
   myKeys: [],
+  ordersError: "",
   activatedProduct: null
 };
 
@@ -42,10 +61,40 @@ function showToast(message, type = "") {
   setTimeout(() => confirmBtn.focus(), 0);
 }
 
+function openLookupModal(data) {
+  document.getElementById("lookupResFamily").textContent = FAMILY_LABELS[data.product_family] || data.product_family || "-";
+  document.getElementById("lookupResTier").textContent = TIER_LABELS[data.tier] || data.tier || "-";
+  document.getElementById("lookupResOwner").textContent = data.owner_name || "-";
+
+  const statusEl = document.getElementById("lookupResStatus");
+  statusEl.textContent = STATUS_LABELS[data.status] || data.status || "-";
+  statusEl.className = "status-badge " + (data.status || "");
+
+  document.getElementById("lookupModal").classList.remove("hidden");
+  // Enter 키로 조회한 직후 확인 버튼이 바로 눌리지 않도록 한 박자 뒤에 포커스 이동
+  setTimeout(() => document.getElementById("lookupModalConfirmBtn").focus(), 0);
+}
+
+function closeLookupModal() {
+  const modal = document.getElementById("lookupModal");
+  if (modal.classList.contains("hidden")) return;
+
+  modal.classList.add("hidden");
+  document.getElementById("lookupKeyInput").value = "";
+  document.getElementById("lookupResFamily").textContent = "-";
+  document.getElementById("lookupResTier").textContent = "-";
+  document.getElementById("lookupResOwner").textContent = "-";
+  const statusEl = document.getElementById("lookupResStatus");
+  statusEl.textContent = "-";
+  statusEl.className = "status-badge";
+}
+
 document.getElementById("alertModalConfirmBtn").addEventListener("click", closeAlertModal);
+document.getElementById("lookupModalConfirmBtn").addEventListener("click", closeLookupModal);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeAlertModal();
+    closeLookupModal();
   }
 });
 
@@ -101,9 +150,11 @@ function switchView(viewName) {
   if (viewName === "refund") {
     renderRefundView();
   }
+  // 1) switchView 내부 (마이페이지 진입 시 최신 목록 다시 조회)
   if (viewName === "mypage") {
     renderMyPage();
     loadWallet();
+    loadOrders();
   }
 
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -181,24 +232,28 @@ function renderMyPage() {
   document.getElementById("myBalance").textContent = formatWon(state.balance);
 
   const listEl = document.getElementById("myKeyList");
+  if (state.ordersError) {
+    listEl.innerHTML = `<div class="empty-state">${state.ordersError}</div>`;
+    return;
+  }
   if (!state.myKeys.length) {
     listEl.innerHTML = `<div class="empty-state">아직 구매한 라이선스가 없습니다. 스토어에서 오피스 제품을 구매하면 여기에 CD-Key가 표시됩니다.</div>`;
     return;
   }
 
   listEl.innerHTML = state.myKeys.map((item) => `
-        <div class="key-item">
-          <div>
-            <div style="font-weight: 700;">${item.product_name} <span class="status-badge ${item.status || "UNUSED"}">${item.status || "UNUSED"}</span></div>
-            <div class="key-code">${item.key}</div>
-            <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">주문번호: ${item.order_id}</div>
-          </div>
-          <div style="display: flex; gap: 8px;">
-            <button class="btn btn-outline copy-key-btn" data-key="${item.key}" type="button">키 복사</button>
-            <button class="btn btn-primary goto-activate-btn" data-family="${item.product_family}" data-key="${item.key}" type="button">정품 인증</button>
-          </div>
-        </div>
-      `).join("");
+    <div class="key-item">
+      <div>
+        <div style="font-weight: 700;">${item.product_name} <span class="status-badge ${item.status || "UNUSED"}">${item.status || "UNUSED"}</span></div>
+        <div class="key-code">${item.key}</div>
+        <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">주문번호: ${item.order_id}${item.created_at ? " · 구매일시: " + item.created_at : ""}</div>
+      </div>
+      <div style="display: flex; gap: 8px;">
+        <button class="btn btn-outline copy-key-btn" data-key="${item.key}" type="button">키 복사</button>
+        <button class="btn btn-primary goto-activate-btn" data-family="${item.product_family}" data-key="${item.key}" type="button">정품 인증</button>
+      </div>
+    </div>
+  `).join("");
 }
 
 /* 다운로드 박스 상태 갱신 */
@@ -226,14 +281,19 @@ function updateDownloadBox(productInfo) {
 }
 
 /* 서버 API 호출 함수들 */
+// 2) checkAuth 내부 (새로고침 시 로그인 유지와 함께 지갑·보관함 복구)
 async function checkAuth() {
   try {
     const data = await apiRequest("/api/auth/me", { method: "GET" });
     state.user = data.user || data;
     renderAuthUI();
     await loadWallet();
+    await loadOrders();
   } catch (_) {
     state.user = null;
+    state.balance = 0;
+    state.myKeys = [];
+    state.ordersError = "";
     renderAuthUI();
   }
 }
@@ -244,6 +304,18 @@ async function loadWallet() {
     state.balance = data.balance || 0;
     document.getElementById("myBalance").textContent = formatWon(state.balance);
   } catch (_) { }
+}
+
+async function loadOrders() {
+  try {
+    const data = await apiRequest("/api/orders", { method: "GET" });
+    state.myKeys = Array.isArray(data.orders) ? data.orders : [];
+    state.ordersError = "";
+  } catch (err) {
+    state.myKeys = [];
+    state.ordersError = err.message || "라이선스 목록을 불러오지 못했습니다.";
+  }
+  renderMyPage();
 }
 
 async function loadProducts() {
@@ -299,6 +371,7 @@ document.getElementById("productGrid").addEventListener("click", async (e) => {
 
   const productCode = btn.dataset.code;
   btn.disabled = true;
+  // 5) productGrid 구매 버튼 클릭 성공 시 (unshift 대신 서버 기준 최신 재고·보관함 동기화)
   try {
     const data = await apiRequest("/api/orders", {
       method: "POST",
@@ -306,15 +379,10 @@ document.getElementById("productGrid").addEventListener("click", async (e) => {
       body: JSON.stringify({ product_code: productCode })
     });
     state.balance = data.remaining_balance;
-    state.myKeys.unshift({
-      order_id: data.order_id,
-      key: data.key,
-      product_family: data.product_family,
-      product_name: data.product_name,
-      status: "UNUSED"
-    });
+    document.getElementById("myBalance").textContent = formatWon(state.balance);
     showToast(data.product_name + " 구매 완료! 마이페이지에서 CD-Key를 확인하세요.", "success");
-    loadProducts();
+    await loadProducts();
+    await loadOrders();
   } catch (err) {
     showToast(err.message, "error");
   } finally {
@@ -360,20 +428,15 @@ document.getElementById("view-mypage").addEventListener("click", async (e) => {
 document.getElementById("lookupForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const key = document.getElementById("lookupKeyInput").value.trim();
-  if (!key) return;
+  if (!key) {
+    showToast("조회할 CD-Key를 입력해 주세요.", "error");
+    return;
+  }
 
-  const box = document.getElementById("lookupResult");
   try {
     const data = await apiRequest("/api/keys/status?key=" + encodeURIComponent(key), { method: "GET" });
-    box.classList.remove("hidden");
-    box.innerHTML = `
-          <div class="result-row"><span class="result-key">CD-Key</span><span class="result-val">${data.key}</span></div>
-          <div class="result-row"><span class="result-key">제품명</span><span class="result-val">${data.product_name}</span></div>
-          <div class="result-row"><span class="result-key">제품군 / 등급</span><span class="result-val">${data.product_family} / ${data.tier}</span></div>
-          <div class="result-row"><span class="result-key">현재 상태</span><span class="status-badge ${data.status}">${data.status}</span></div>
-        `;
+    openLookupModal(data);
   } catch (err) {
-    box.classList.add("hidden");
     showToast(err.message, "error");
   }
 });
@@ -409,17 +472,20 @@ document.getElementById("downloadBtn").addEventListener("click", () => {
 /* 환불 신청 */
 document.getElementById("refundForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const orderId = document.getElementById("refundOrderId").value.trim();
-  if (!orderId) return;
+  const key = document.getElementById("refundKeyInput").value.trim();
+  if (!key) return;
 
   try {
     const data = await apiRequest("/api/orders/refund", {
       method: "POST",
-      body: JSON.stringify({ order_id: orderId })
+      body: JSON.stringify({ key })
     });
     state.balance = data.remaining_balance;
-    document.getElementById("refundOrderId").value = "";
+    document.getElementById("myBalance").textContent = formatWon(state.balance);
+    document.getElementById("refundKeyInput").value = "";
     showToast("환불이 완료되어 포인트가 복구되었습니다.", "success");
+    await loadProducts();
+    await loadOrders();
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -439,7 +505,11 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     state.user = data.user || { username, name: data.name || username };
     document.getElementById("loginForm").reset();
     renderAuthUI();
+
+    // 3) loginForm 제출 성공 시
     await loadWallet();
+    await loadOrders();
+
     showToast("로그인되었습니다.", "success");
     switchView("home");
   } catch (err) {
@@ -455,6 +525,7 @@ document.getElementById("logoutBtn").addEventListener("click", async () => {
     state.user = null;
     state.balance = 0;
     state.myKeys = [];
+    state.ordersError = "";
     renderAuthUI();
     showToast("로그아웃되었습니다.", "success");
     switchView("home");

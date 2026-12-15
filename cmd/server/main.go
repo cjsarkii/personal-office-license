@@ -31,6 +31,10 @@ func main() {
 	orderStore := NewOrderStore(db)
 	orderHandler := NewOrderHandler(orderStore, authStore)
 
+	// 라이선스 조회 요청처리기는 비로그인 상태에서도 조회 가능하므로 licenseStore만 전달
+	licenseStore := NewLicenseStore(db)
+	licenseHandler := NewLicenseHandler(licenseStore)
+
 	// 3. 주소 연결 (ServeMux 안내판 생성 및 API 매칭)
 	mux := http.NewServeMux()
 
@@ -48,8 +52,12 @@ func main() {
 	// 상품 목록 API (비로그인 포함 누구나 조회 가능)
 	mux.HandleFunc("GET /api/products", productHandler.HandleListProducts)
 
-	// 상품 구매 및 CD-Key 발급 API (로그인 세션 + Idempotency-Key 필요)
+	// 상품 구매 및 내 주문·CD-Key 목록 조회 API
 	mux.HandleFunc("POST /api/orders", orderHandler.HandleCreateOrder)
+	mux.HandleFunc("GET /api/orders", orderHandler.HandleListOrders)
+
+	// 라이선스 상태 조회 API (비로그인 포함 누구나 조회 가능)
+	mux.HandleFunc("GET /api/keys/status", licenseHandler.HandleGetLicenseStatus)
 
 	// 정적 웹 파일 제공 (web/index.html 등)
 	mux.Handle("GET /", http.FileServer(http.Dir("web")))

@@ -180,7 +180,7 @@
         <form id="lookupForm">
           <div class="form-group">
             <label class="form-label" for="lookupKeyInput">CD-Key</label>
-            <input class="form-input" id="lookupKeyInput" type="text" placeholder="예: WORD-PRO-XXXX-XXXX" required />
+            <input class="form-input" id="lookupKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX" autocomplete="off" />
           </div>
           <button class="btn btn-primary btn-full" type="submit">상태 조회</button>
         </form>
@@ -213,7 +213,7 @@
           </div>
           <div class="form-group">
             <label class="form-label" for="activateKeyInput">CD-Key</label>
-            <input class="form-input" id="activateKeyInput" type="text" placeholder="예: WORD-PRO-XXXX-XXXX" required />
+            <input class="form-input" id="activateKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX" required />
           </div>
           <button class="btn btn-primary btn-full" type="submit">정품 인증하기</button>
         </form>
@@ -249,8 +249,8 @@
 
         <form id="refundForm">
           <div class="form-group">
-            <label class="form-label" for="refundOrderId">주문 번호 (Order ID)</label>
-            <input class="form-input" id="refundOrderId" type="text" placeholder="예: ORD-20261210-0001" required />
+            <label class="form-label" for="refundKeyInput">CD-Key</label>
+            <input class="form-input" id="refundKeyInput" type="text" placeholder="예: WORD-XXXX-XXXX-XXXX" required />
           </div>
           <button class="btn btn-danger btn-full" type="submit">환불 신청하기</button>
         </form>
@@ -321,8 +321,7 @@
         <form id="loginForm">
           <div class="form-group">
             <label class="form-label" for="loginUsername">아이디</label>
-            <input class="form-input" id="loginUsername" type="text" placeholder="아이디 입력" autocomplete="off"
-              required />
+            <input class="form-input" id="loginUsername" type="text" placeholder="아이디 입력" autocomplete="off" required />
           </div>
           <div class="form-group">
             <label class="form-label" for="loginPassword">비밀번호</label>
@@ -358,7 +357,8 @@
               <div class="form-group">
                 <label class="form-label" for="signupUsername">아이디</label>
                 <div class="input-with-btn">
-                  <input class="form-input" id="signupUsername" type="text" placeholder="영문, 숫자 조합" autocomplete="username" required />
+                  <input class="form-input" id="signupUsername" type="text" placeholder="영문, 숫자 조합"
+                    autocomplete="username" required />
                   <button class="btn btn-outline" id="checkUsernameBtn" type="button">중복확인</button>
                 </div>
                 <div class="check-msg" id="usernameCheckMsg"></div>
@@ -366,12 +366,14 @@
 
               <div class="form-group">
                 <label class="form-label" for="signupPassword">비밀번호</label>
-                <input class="form-input" id="signupPassword" type="password" placeholder="비밀번호 입력" autocomplete="one-time-code" required />
+                <input class="form-input" id="signupPassword" type="password" placeholder="비밀번호 입력"
+                  autocomplete="one-time-code" required />
               </div>
 
               <div class="form-group">
                 <label class="form-label" for="signupPasswordConfirm">비밀번호 확인</label>
-                <input class="form-input" id="signupPasswordConfirm" type="password" placeholder="비밀번호 다시 입력" autocomplete="one-time-code" required />
+                <input class="form-input" id="signupPasswordConfirm" type="password" placeholder="비밀번호 다시 입력"
+                  autocomplete="one-time-code" required />
               </div>
             </div>
 
@@ -400,11 +402,14 @@
               <div class="form-group">
                 <label class="form-label">연락처</label>
                 <div class="phone-row">
-                  <input class="form-input" id="signupPhone1" type="text" inputmode="numeric" maxlength="3" value="010" required />
+                  <input class="form-input" id="signupPhone1" type="text" inputmode="numeric" maxlength="3" value="010"
+                    required />
                   <span class="phone-dash">-</span>
-                  <input class="form-input" id="signupPhone2" type="text" inputmode="numeric" maxlength="4" placeholder="1234" required />
+                  <input class="form-input" id="signupPhone2" type="text" inputmode="numeric" maxlength="4"
+                    placeholder="1234" required />
                   <span class="phone-dash">-</span>
-                  <input class="form-input" id="signupPhone3" type="text" inputmode="numeric" maxlength="4" placeholder="5678" required />
+                  <input class="form-input" id="signupPhone3" type="text" inputmode="numeric" maxlength="4"
+                    placeholder="5678" required />
                 </div>
                 <div class="form-hint">1개의 연락처로 1개의 계정만 가입할 수 있습니다.</div>
               </div>
@@ -427,6 +432,33 @@
       <div class="modal-title" id="alertModalTitle">알림</div>
       <p class="modal-message" id="alertModalMessage"></p>
       <button class="btn btn-primary btn-full" id="alertModalConfirmBtn" type="button">확인</button>
+    </div>
+  </div>
+
+  <!-- 라이선스 조회 결과 팝업 -->
+  <div class="modal-backdrop hidden" id="lookupModal" role="dialog" aria-modal="true"
+    aria-labelledby="lookupModalTitle">
+    <div class="modal-card lookup-modal-card">
+      <div class="modal-title" id="lookupModalTitle">라이선스 조회 결과</div>
+      <div class="lookup-modal-body">
+        <div class="result-row">
+          <span class="result-key">제품군</span>
+          <span class="result-val" id="lookupResFamily">-</span>
+        </div>
+        <div class="result-row">
+          <span class="result-key">제품 단계</span>
+          <span class="result-val" id="lookupResTier">-</span>
+        </div>
+        <div class="result-row">
+          <span class="result-key">CD-Key 상태</span>
+          <span class="status-badge" id="lookupResStatus">-</span>
+        </div>
+        <div class="result-row">
+          <span class="result-key">소유자</span>
+          <span class="result-val" id="lookupResOwner">-</span>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" id="lookupModalConfirmBtn" type="button">확인</button>
     </div>
   </div>
 

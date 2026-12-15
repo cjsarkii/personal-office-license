@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-sql-driver/mysql"
 )
@@ -38,6 +39,22 @@ type createOrderResponse struct {
 	ProductFamily    string `json:"product_family"`
 	ProductName      string `json:"product_name"`
 	RemainingBalance int64  `json:"remaining_balance"`
+}
+
+type orderItem struct {
+	OrderID       uint64 `json:"order_id"`
+	Key           string `json:"key"`
+	ProductCode   string `json:"product_code"`
+	ProductFamily string `json:"product_family"`
+	ProductName   string `json:"product_name"`
+	Price         int64  `json:"price"`
+	OrderStatus   string `json:"order_status"`
+	Status        string `json:"status"`
+	CreatedAt     string `json:"created_at"`
+}
+
+type orderListResponse struct {
+	Orders []orderItem `json:"orders"`
 }
 
 // 2. 저장소 계층: 주문 생성 · 포인트/재고 차감 · CD-Key 발급 담당
@@ -169,6 +186,53 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 	}, false, nil
 }
 
+// ListOrdersByUser는 로그인한 회원의 주문 및 CD-Key 목록을 최신순으로 조회한다.
+func (s *OrderStore) ListOrdersByUser(userID uint64) ([]orderItem, error) {
+	query := `
+		SELECT o.id, lk.license_key, o.product_code, p.product_family, p.product_name,
+		       o.price, o.status, lk.status, o.created_at
+		FROM orders o
+		INNER JOIN license_keys lk ON lk.order_id = o.id
+		INNER JOIN products p ON p.product_code = o.product_code
+		WHERE o.user_id = ?
+		ORDER BY o.created_at DESC, o.id DESC
+	`
+	rows, err := s.db.Query(query, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	// 구매 내역이 없어도 JSON이 null 대신 빈 배열([])로 내려가도록 초기화
+	orders := make([]orderItem, 0)
+	for rows.Next() {
+		var item orderItem
+		var createdAt time.Time
+		err := rows.Scan(
+			&item.OrderID,
+			&item.Key,
+			&item.ProductCode,
+			&item.ProductFamily,
+			&item.ProductName,
+			&item.Price,
+			&item.OrderStatus,
+			&item.Status,
+			&createdAt,
+		)
+		if err != nil {
+			return nil, err
+		}
+		item.CreatedAt = createdAt.Format("2006-01-02 15:04:05")
+		orders = append(orders, item)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return orders, nil
+}
+
 // insertUniqueLicenseKey는 무작위 CD-Key를 만들어 license_keys에 저장한다.
 func insertUniqueLicenseKey(tx *sql.Tx, orderID, userID uint64, productCode, productFamily string) (string, error) {
 	keyQuery := `
@@ -275,4 +339,21 @@ func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request)
 		status = http.StatusOK
 	}
 	writeJSON(w, status, result)
+}
+
+// HandleListOrders는 GET /api/orders 요청을 처리한다.
+func (h *OrderHandler) HandleListOrders(w http.ResponseWriter, r *http.Request) {
+	user, ok := authenticateRequest(w, r, h.authStore)
+	if !ok {
+		return
+	}
+
+	orders, err := h.store.ListOrdersByUser(user.ID)
+	if err != nil {
+		log.Printf("주문 목록 조회 중 DB 오류 (user_id=%d): %v", user.ID, err)
+		writeError(w, http.StatusInternalServerError, "주문 목록 조회 중 오류가 발생했습니다.")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, orderListResponse{Orders: orders})
 }
