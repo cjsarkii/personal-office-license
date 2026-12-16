@@ -119,6 +119,41 @@ async function apiRequest(url, options = {}) {
   return data;
 }
 
+// 공용 다운로드 함수 추가
+async function downloadInstaller(key, productName) {
+  if (!key) {
+    showToast("다운로드할 CD-Key 정보가 없습니다.", "error");
+    return;
+  }
+
+  try {
+    const res = await fetch("/api/keys/download?key=" + encodeURIComponent(key), {
+      method: "GET",
+      credentials: "same-origin"
+    });
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "설치 파일 다운로드 중 오류가 발생했습니다. (" + res.status + ")");
+    }
+
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="([^"]+)"/);
+    const filename = match ? match[1] : (productName || "PersonalOffice") + "-Setup.txt";
+
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = blobUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
 
 
 /* 탭 및 화면 전환 */
@@ -272,7 +307,7 @@ function renderMyPage() {
     let actionBtnHtml = "";
 
     if (status === "ACTIVATED") {
-      actionBtnHtml = `<button class="btn btn-green mypage-download-btn" data-name="${item.product_name}" type="button">다운로드</button>`;
+      actionBtnHtml = `<button class="btn btn-green mypage-download-btn" data-key="${item.key}" data-name="${item.product_name}" type="button">다운로드</button>`;
     } else if (status === "REVOKED") {
       actionBtnHtml = `<button class="btn btn-outline" type="button" disabled>환불 완료</button>`;
     } else {
@@ -467,10 +502,15 @@ document.getElementById("view-mypage").addEventListener("click", async (e) => {
   }
 
   // 8~13: 마이페이지 다운로드 버튼 클릭 시 동작 확인 팝업 표시 (추가)
+  // -> 실제 다운로드 할 수 있도록 수정
   const downloadBtn = e.target.closest(".mypage-download-btn");
   if (downloadBtn) {
-    const productName = downloadBtn.dataset.name || "오피스";
-    showToast(productName + " 설치 파일 다운로드를 시작합니다. (화면 동작 확인용)", "success");
+    downloadBtn.disabled = true;
+    try {
+      await downloadInstaller(downloadBtn.dataset.key, downloadBtn.dataset.name);
+    } finally {
+      downloadBtn.disabled = false;
+    }
     return;
   }
 });
@@ -510,11 +550,10 @@ document.getElementById("activateForm").addEventListener("submit", async (e) => 
     });
     document.getElementById("activateKeyInput").value = "";
     updateDownloadBox({
+      key,
       product_family: data.product_family || productFamily,
       product_name: data.product_name || productFamily + " 오피스"
     });
-    
-    // 1: 정품 인증 완료 팝업 문구에 마이페이지 상시 다운로드 안내 포함
     showToast("정품 인증이 완료되었습니다. 아래 버튼이나 마이페이지 보관함에서 설치 파일을 다운로드할 수 있습니다.", "success");
     await loadOrders();
   } catch (err) {
@@ -523,9 +562,17 @@ document.getElementById("activateForm").addEventListener("submit", async (e) => 
   }
 });
 
-document.getElementById("downloadBtn").addEventListener("click", () => {
+document.getElementById("downloadBtn").addEventListener("click", async () => {
   if (!state.activatedProduct) return;
-  showToast(state.activatedProduct.product_name + " 설치 파일 다운로드를 시작합니다. (화면 동작 확인용)", "success");
+  const btn = document.getElementById("downloadBtn");
+  btn.disabled = true;
+  try {
+    await downloadInstaller(state.activatedProduct.key, state.activatedProduct.product_name);
+  } finally {
+    if (state.activatedProduct) {
+      btn.disabled = false;
+    }
+  }
 });
 
 // 환불 신청 폼 제출 처리 (빈 값 중앙 팝업 안내 + 환불 금액 표시)

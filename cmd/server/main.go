@@ -58,9 +58,10 @@ func main() {
 	mux.HandleFunc("GET /api/orders", orderHandler.HandleListOrders)
 	mux.HandleFunc("POST /api/orders/refund", orderHandler.HandleRefundOrder)
 
-	// 라이선스 상태 조회(비로그인 허용) 및 정품 인증(구매자 본인 전용) API
+	// 라이선스 상태 조회(비로그인 허용) · 정품 인증 · 설치 파일 다운로드 API
 	mux.HandleFunc("GET /api/keys/status", licenseHandler.HandleGetLicenseStatus)
 	mux.HandleFunc("POST /api/keys/activate", licenseHandler.HandleActivateLicense)
+	mux.HandleFunc("GET /api/keys/download", licenseHandler.HandleDownloadLicense)
 
 	// 정적 웹 파일 제공 (web/index.html 등)
 	mux.Handle("GET /", http.FileServer(http.Dir("web")))

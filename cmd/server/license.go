@@ -4,20 +4,31 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 )
 
-const maxLicenseKeyLen = 50
+const (
+	maxLicenseKeyLen = 50
+	downloadsDir     = "downloads"
+)
 
-// 정품 인증용 고정 에러 추가
 var (
+	// 정품 인증용 고정 에러
 	ErrLicenseNotFound         = errors.New("존재하지 않는 CD-Key입니다.")
 	ErrLicenseNotOwner         = errors.New("본인이 구매한 CD-Key만 정품 인증할 수 있습니다.")
 	ErrProductFamilyMismatch   = errors.New("선택한 프로그램과 일치하지 않는 CD-Key입니다.")
 	ErrLicenseAlreadyActivated = errors.New("이미 정품 인증이 완료된 CD-Key입니다.")
 	ErrLicenseRevoked          = errors.New("환불 회수된 CD-Key는 정품 인증할 수 없습니다.")
+
+	// 다운로드 관련 고정 에러
+	ErrDownloadNotOwner    = errors.New("본인이 구매한 CD-Key의 설치 파일만 다운로드할 수 있습니다.")
+	ErrLicenseNotActivated = errors.New("정품 인증이 완료된 CD-Key만 설치 파일을 다운로드할 수 있습니다.")
+	ErrDownloadRevoked     = errors.New("환불 회수된 CD-Key는 설치 파일을 다운로드할 수 없습니다.")
 )
 
 // 1. JSON 응답용 구조체
@@ -257,4 +268,123 @@ func (h *LicenseHandler) HandleActivateLicense(w http.ResponseWriter, r *http.Re
 
 func isValidProductFamily(family string) bool {
 	return family == "WORD" || family == "CELL" || family == "POINT"
+}
+
+// HandleDownloadLicense는 GET /api/keys/download?key=... 요청을 검증하고 설치 파일을 전송한다.
+func (h *LicenseHandler) HandleDownloadLicense(w http.ResponseWriter, r *http.Request) {
+	user, ok := authenticateRequest(w, r, h.authStore)
+	if !ok {
+		return
+	}
+
+	key := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("key")))
+	if key == "" || len(key) > maxLicenseKeyLen {
+		writeError(w, http.StatusBadRequest, "다운로드할 CD-Key를 올바르게 입력해 주세요.")
+		return
+	}
+
+	productCode, err := h.store.GetDownloadProductCode(user.ID, key)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrLicenseNotFound):
+			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, ErrDownloadNotOwner):
+			writeError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, ErrLicenseNotActivated), errors.Is(err, ErrDownloadRevoked):
+			writeError(w, http.StatusConflict, err.Error())
+		default:
+			log.Printf("설치 파일 다운로드 조회 중 DB 오류 (user_id=%d): %v", user.ID, err)
+			writeError(w, http.StatusInternalServerError, "설치 파일 다운로드 처리 중 오류가 발생했습니다.")
+		}
+		return
+	}
+
+	filename, ok := resolveDownloadFilename(productCode)
+	if !ok {
+		log.Printf("다운로드 파일 매핑 누락 (product_code=%s)", productCode)
+		writeError(w, http.StatusInternalServerError, "설치 파일을 준비하는 중 오류가 발생했습니다.")
+		return
+	}
+
+	filePath := filepath.Join(downloadsDir, filename)
+	file, err := os.Open(filePath)
+	if err != nil {
+		log.Printf("설치 파일 열기 실패 (path=%s): %v", filePath, err)
+		writeError(w, http.StatusInternalServerError, "설치 파일을 준비하는 중 오류가 발생했습니다.")
+		return
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		log.Printf("설치 파일 정보 확인 실패 (path=%s): %v", filePath, err)
+		writeError(w, http.StatusInternalServerError, "설치 파일을 준비하는 중 오류가 발생했습니다.")
+		return
+	}
+
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, filename, info.ModTime(), file)
+}
+
+// resolveDownloadFilename은 DB의 상품 코드를 허용된 설치 파일명으로만 변환한다.
+func resolveDownloadFilename(productCode string) (string, bool) {
+	switch productCode {
+	case "WORD-STD":
+		return "PersonalWord-STD-Setup.txt", true
+	case "WORD-PRO":
+		return "PersonalWord-PRO-Setup.txt", true
+	case "WORD-ENT":
+		return "PersonalWord-ENT-Setup.txt", true
+	case "CELL-STD":
+		return "PersonalCell-STD-Setup.txt", true
+	case "CELL-PRO":
+		return "PersonalCell-PRO-Setup.txt", true
+	case "CELL-ENT":
+		return "PersonalCell-ENT-Setup.txt", true
+	case "POINT-STD":
+		return "PersonalPoint-STD-Setup.txt", true
+	case "POINT-PRO":
+		return "PersonalPoint-PRO-Setup.txt", true
+	case "POINT-ENT":
+		return "PersonalPoint-ENT-Setup.txt", true
+	default:
+		return "", false
+	}
+}
+
+// GetDownloadProductCode는 본인 소유 및 정품 인증 완료 여부를 검증하고 상품 코드를 반환한다.
+func (s *LicenseStore) GetDownloadProductCode(userID uint64, key string) (string, error) {
+	var ownerID uint64
+	var productCode, status string
+
+	query := `
+		SELECT user_id, product_code, status
+		FROM license_keys
+		WHERE license_key = ?
+	`
+	err := s.db.QueryRow(query, key).Scan(&ownerID, &productCode, &status)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrLicenseNotFound
+		}
+		return "", err
+	}
+
+	// 타인의 키 상태 유출을 막기 위해 소유자 일치를 가장 먼저 검사
+	if ownerID != userID {
+		return "", ErrDownloadNotOwner
+	}
+
+	switch status {
+	case "ACTIVATED":
+		return productCode, nil
+	case "UNUSED":
+		return "", ErrLicenseNotActivated
+	case "REVOKED":
+		return "", ErrDownloadRevoked
+	default:
+		return "", errors.New("다운로드할 수 없는 라이선스 상태입니다.")
+	}
 }
