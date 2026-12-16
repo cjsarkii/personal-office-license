@@ -528,11 +528,14 @@ document.getElementById("downloadBtn").addEventListener("click", () => {
   showToast(state.activatedProduct.product_name + " 설치 파일 다운로드를 시작합니다. (화면 동작 확인용)", "success");
 });
 
-/* 환불 신청 */
+// 환불 신청 폼 제출 처리 (빈 값 중앙 팝업 안내 + 환불 금액 표시)
 document.getElementById("refundForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const key = document.getElementById("refundKeyInput").value.trim();
-  if (!key) return;
+  if (!key) {
+    showToast("환불할 CD-Key를 입력해 주세요.", "error");
+    return;
+  }
 
   try {
     const data = await apiRequest("/api/orders/refund", {
@@ -542,7 +545,7 @@ document.getElementById("refundForm").addEventListener("submit", async (e) => {
     state.balance = data.remaining_balance;
     document.getElementById("myBalance").textContent = formatWon(state.balance);
     document.getElementById("refundKeyInput").value = "";
-    showToast("환불이 완료되어 포인트가 복구되었습니다.", "success");
+    showToast(formatWon(data.refunded_amount) + " 환불이 완료되어 포인트가 복구되었습니다.", "success");
     await loadProducts();
     await loadOrders();
   } catch (err) {

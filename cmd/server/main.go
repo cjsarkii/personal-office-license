@@ -53,9 +53,10 @@ func main() {
 	// 상품 목록 API (비로그인 포함 누구나 조회 가능)
 	mux.HandleFunc("GET /api/products", productHandler.HandleListProducts)
 
-	// 상품 구매 및 내 주문·CD-Key 목록 조회 API
+	// 상품 구매 · 내 주문 목록 조회 · 주문 환불 API 연결
 	mux.HandleFunc("POST /api/orders", orderHandler.HandleCreateOrder)
 	mux.HandleFunc("GET /api/orders", orderHandler.HandleListOrders)
+	mux.HandleFunc("POST /api/orders/refund", orderHandler.HandleRefundOrder)
 
 	// 라이선스 상태 조회(비로그인 허용) 및 정품 인증(구매자 본인 전용) API
 	mux.HandleFunc("GET /api/keys/status", licenseHandler.HandleGetLicenseStatus)

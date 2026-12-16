@@ -22,10 +22,16 @@ const (
 )
 
 var (
+	// 구매 처리 중 발생할 수 있는 고정 에러 정의
 	ErrProductNotFound     = errors.New("존재하지 않는 상품입니다.")
 	ErrOutOfStock          = errors.New("재고가 부족합니다.")
 	ErrInsufficientBalance = errors.New("포인트가 부족합니다.")
 	ErrIdempotencyConflict = errors.New("이미 다른 상품 구매에 사용된 요청 키입니다.")
+
+	// 환불 처리 중 발생할 수 있는 고정 에러 정의
+	ErrRefundNotOwner       = errors.New("본인이 구매한 CD-Key만 환불할 수 있습니다.")
+	ErrRefundActivatedKey   = errors.New("이미 정품 인증이 완료된 CD-Key는 환불할 수 없습니다.")
+	ErrOrderAlreadyRefunded = errors.New("이미 환불 처리된 CD-Key입니다.")
 )
 
 // 1. JSON 주고받기용 구조체
@@ -55,6 +61,17 @@ type orderItem struct {
 
 type orderListResponse struct {
 	Orders []orderItem `json:"orders"`
+}
+
+type refundOrderRequest struct {
+	Key string `json:"key"`
+}
+
+type refundOrderResponse struct {
+	OrderID          uint64 `json:"order_id"`
+	Key              string `json:"key"`
+	RefundedAmount   int64  `json:"refunded_amount"`
+	RemainingBalance int64  `json:"remaining_balance"`
 }
 
 // 2. 저장소 계층: 주문 생성 · 포인트/재고 차감 · CD-Key 발급 담당
@@ -233,6 +250,104 @@ func (s *OrderStore) ListOrdersByUser(userID uint64) ([]orderItem, error) {
 	return orders, nil
 }
 
+// 트랜잭션 시작 및 본인 지갑 행 잠금 (wallets -> ... -> products 순서 고정)
+func (s *OrderStore) RefundOrder(userID uint64, key string) (*refundOrderResponse, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	var currentBalance int64
+	err = tx.QueryRow(
+		"SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE",
+		userID,
+	).Scan(&currentBalance)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrWalletNotFound
+		}
+		return nil, err
+	}
+
+	// CD-Key 행 잠금 후 소유자 일치 -> 미사용(UNUSED) 순서로 검증
+	var licenseID, orderID, ownerID uint64
+	var productCode, keyStatus string
+	keyQuery := `
+		SELECT id, order_id, user_id, product_code, status
+		FROM license_keys
+		WHERE license_key = ?
+		FOR UPDATE
+	`
+	err = tx.QueryRow(keyQuery, key).Scan(&licenseID, &orderID, &ownerID, &productCode, &keyStatus)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrLicenseNotFound
+		}
+		return nil, err
+	}
+
+	if ownerID != userID {
+		return nil, ErrRefundNotOwner
+	}
+
+	switch keyStatus {
+	case "UNUSED":
+		// 환불 가능 상태
+	case "ACTIVATED":
+		return nil, ErrRefundActivatedKey
+	case "REVOKED":
+		return nil, ErrOrderAlreadyRefunded
+	default:
+		return nil, errors.New("환불할 수 없는 라이선스 상태입니다.")
+	}
+
+	// 연결된 주문 행 잠금 후 결제 금액 스냅샷 및 PAID 상태 확인
+	var orderPrice int64
+	var orderStatus string
+	orderQuery := `
+		SELECT price, status
+		FROM orders
+		WHERE id = ?
+		FOR UPDATE
+	`
+	if err := tx.QueryRow(orderQuery, orderID).Scan(&orderPrice, &orderStatus); err != nil {
+		return nil, err
+	}
+	if orderStatus != "PAID" {
+		return nil, ErrOrderAlreadyRefunded
+	}
+
+	// 재고 복구 · 포인트 복구 · 주문 REFUNDED · 키 REVOKED 일괄 반영 후 확정
+	if _, err := tx.Exec("UPDATE products SET stock = stock + 1 WHERE product_code = ?", productCode); err != nil {
+		return nil, err
+	}
+
+	newBalance := currentBalance + orderPrice
+	if _, err := tx.Exec("UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.Exec("UPDATE orders SET status = 'REFUNDED', refunded_at = NOW() WHERE id = ?", orderID); err != nil {
+		return nil, err
+	}
+
+	if _, err := tx.Exec("UPDATE license_keys SET status = 'REVOKED', revoked_at = NOW() WHERE id = ?", licenseID); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return &refundOrderResponse{
+		OrderID:          orderID,
+		Key:              key,
+		RefundedAmount:   orderPrice,
+		RemainingBalance: newBalance,
+	}, nil
+}
+
 // insertUniqueLicenseKey는 무작위 CD-Key를 만들어 license_keys에 저장한다.
 func insertUniqueLicenseKey(tx *sql.Tx, orderID, userID uint64, productCode, productFamily string) (string, error) {
 	keyQuery := `
@@ -356,4 +471,46 @@ func (h *OrderHandler) HandleListOrders(w http.ResponseWriter, r *http.Request) 
 	}
 
 	writeJSON(w, http.StatusOK, orderListResponse{Orders: orders})
+}
+
+// 로그인 세션 확인 및 요청 본문·CD-Key 형식 검증
+func (h *OrderHandler) HandleRefundOrder(w http.ResponseWriter, r *http.Request) {
+	user, ok := authenticateRequest(w, r, h.authStore)
+	if !ok {
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	defer r.Body.Close()
+
+	var req refundOrderRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "잘못된 JSON 형식입니다.")
+		return
+	}
+
+	key := strings.ToUpper(strings.TrimSpace(req.Key))
+	if key == "" || len(key) > maxLicenseKeyLen {
+		writeError(w, http.StatusBadRequest, "환불할 CD-Key를 올바르게 입력해 주세요.")
+		return
+	}
+
+	// 저장소 환불 처리 호출 및 에러 유형별 HTTP 상태 코드 매핑
+	result, err := h.store.RefundOrder(user.ID, key)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrLicenseNotFound), errors.Is(err, ErrWalletNotFound):
+			writeError(w, http.StatusNotFound, err.Error())
+		case errors.Is(err, ErrRefundNotOwner):
+			writeError(w, http.StatusForbidden, err.Error())
+		case errors.Is(err, ErrRefundActivatedKey), errors.Is(err, ErrOrderAlreadyRefunded):
+			writeError(w, http.StatusConflict, err.Error())
+		default:
+			log.Printf("주문 환불 중 DB 오류 (user_id=%d): %v", user.ID, err)
+			writeError(w, http.StatusInternalServerError, "주문 환불 처리 중 오류가 발생했습니다.")
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, result)
 }
