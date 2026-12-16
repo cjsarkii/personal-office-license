@@ -43,6 +43,7 @@
 | `/api/auth/logout` | DB 세션 삭제 및 브라우저 세션 쿠키 즉시 만료 |
 | `/api/orders` | 세션 쿠키·`Idempotency-Key` 확인 후 상품 구매, 포인트·재고 차감 및 CD-Key 발급 |
 | `/api/keys/activate` | 세션 쿠키 확인 후 구매자 본인 소유의 CD-Key 프로그램 일치 검증 및 정품 인증 처리 |
+| `/api/orders/refund` | 세션 쿠키 확인 후 구매자 본인 소유의 미사용 CD-Key 환불, 포인트·재고 복구 및 키 회수 처리 |
 
 ## 커밋 메시지 접두사
 - `feat:` 새로운 기능 추가
