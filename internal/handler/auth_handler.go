@@ -41,9 +41,9 @@ func (h *AuthHandler) HandleCheckUsername(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	exists, err := h.store.ExistsUsername(username)
+	exists, err := h.store.ExistsUsername(r.Context(), username)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "아이디 확인 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "아이디 확인 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -101,17 +101,17 @@ func (h *AuthHandler) HandleSignup(w http.ResponseWriter, r *http.Request) {
 
 	hashedBytes, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "비밀번호 처리 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "비밀번호 처리 중 오류가 발생했습니다.", err)
 		return
 	}
 
-	userID, err := h.store.CreateUser(username, string(hashedBytes), name, birthDate, phoneDigits)
+	userID, err := h.store.CreateUser(r.Context(), username, string(hashedBytes), name, birthDate, phoneDigits)
 	if err != nil {
 		if errors.Is(err, model.ErrDuplicateUsername) || errors.Is(err, model.ErrDuplicatePhone) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "회원가입 처리 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "회원가입 처리 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -144,13 +144,13 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.store.FindUserByUsername(username)
+	user, err := h.store.FindUserByUsername(r.Context(), username)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			writeError(w, http.StatusUnauthorized, "아이디 또는 비밀번호가 올바르지 않습니다.")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "로그인 처리 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "로그인 처리 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -159,19 +159,19 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, "아이디 또는 비밀번호가 올바르지 않습니다.")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "비밀번호 확인 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "비밀번호 확인 중 오류가 발생했습니다.", err)
 		return
 	}
 
 	sessionID, err := generateSessionID()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "세션 생성 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "세션 생성 중 오류가 발생했습니다.", err)
 		return
 	}
 
 	expiresAt := time.Now().Add(sessionDuration)
-	if err := h.store.CreateSession(sessionID, user.ID, expiresAt); err != nil {
-		writeError(w, http.StatusInternalServerError, "세션 저장 중 오류가 발생했습니다.")
+	if err := h.store.CreateSession(r.Context(), sessionID, user.ID, expiresAt); err != nil {
+		writeInternalError(w, r, "세션 저장 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -215,8 +215,8 @@ func (h *AuthHandler) HandleMe(w http.ResponseWriter, r *http.Request) {
 func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err == nil && cookie.Value != "" {
-		if err := h.store.DeleteSession(cookie.Value); err != nil {
-			writeError(w, http.StatusInternalServerError, "로그아웃 처리 중 오류가 발생했습니다.")
+		if err := h.store.DeleteSession(r.Context(), cookie.Value); err != nil {
+			writeInternalError(w, r, "로그아웃 처리 중 오류가 발생했습니다.", err)
 			return
 		}
 	}
@@ -235,14 +235,14 @@ func authenticateRequest(w http.ResponseWriter, r *http.Request, authStore *stor
 		return nil, false
 	}
 
-	user, err := authStore.FindUserBySessionID(cookie.Value)
+	user, err := authStore.FindUserBySessionID(r.Context(), cookie.Value)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			clearSessionCookie(w)
 			writeError(w, http.StatusUnauthorized, "로그인이 만료되었거나 유효하지 않습니다.")
 			return nil, false
 		}
-		writeError(w, http.StatusInternalServerError, "로그인 상태 확인 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "로그인 상태 확인 중 오류가 발생했습니다.", err)
 		return nil, false
 	}
 

@@ -29,13 +29,13 @@ func (h *WalletHandler) HandleGetWallet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	balance, err := h.store.GetBalance(user.ID)
+	balance, err := h.store.GetBalance(r.Context(), user.ID)
 	if err != nil {
 		if errors.Is(err, model.ErrWalletNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "포인트 조회 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "포인트 조회 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -58,7 +58,7 @@ func (h *WalletHandler) HandleChargeWallet(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	balance, err := h.store.Charge(user.ID, req.Amount)
+	balance, err := h.store.Charge(r.Context(), user.ID, req.Amount)
 	if err != nil {
 		if errors.Is(err, model.ErrInvalidChargeAmount) || errors.Is(err, model.ErrExceedMaxBalance) {
 			writeError(w, http.StatusBadRequest, err.Error())
@@ -68,7 +68,7 @@ func (h *WalletHandler) HandleChargeWallet(w http.ResponseWriter, r *http.Reques
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "포인트 충전 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "포인트 충전 중 오류가 발생했습니다.", err)
 		return
 	}
 

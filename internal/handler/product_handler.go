@@ -18,9 +18,9 @@ func NewProductHandler(productStore *store.ProductStore) *ProductHandler {
 
 // HandleListProducts는 GET /api/products 요청을 처리한다.
 func (h *ProductHandler) HandleListProducts(w http.ResponseWriter, r *http.Request) {
-	products, err := h.store.ListProducts()
+	products, err := h.store.ListProducts(r.Context())
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "상품 목록 조회 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "상품 목록 조회 중 오류가 발생했습니다.", err)
 		return
 	}
 

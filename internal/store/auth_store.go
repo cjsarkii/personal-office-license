@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strings"
@@ -19,9 +20,9 @@ func NewAuthStore(db *sql.DB) *AuthStore {
 	return &AuthStore{db: db}
 }
 
-func (s *AuthStore) ExistsUsername(username string) (bool, error) {
+func (s *AuthStore) ExistsUsername(ctx context.Context, username string) (bool, error) {
 	var count int
-	err := s.db.QueryRow("SELECT COUNT(*) FROM users WHERE username = ?", username).Scan(&count)
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM users WHERE username = ?", username).Scan(&count)
 	if err != nil {
 		return false, err
 	}
@@ -29,8 +30,8 @@ func (s *AuthStore) ExistsUsername(username string) (bool, error) {
 }
 
 // CreateUser는 회원 저장과 0원 지갑 생성을 하나의 트랜잭션으로 처리한다.
-func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone string) (int64, error) {
-	tx, err := s.db.Begin()
+func (s *AuthStore) CreateUser(ctx context.Context, username, passwordHash, name, birthDate, phone string) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -40,7 +41,7 @@ func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone st
 		INSERT INTO users (username, password_hash, name, birth_date, phone)
 		VALUES (?, ?, ?, ?, ?)
 	`
-	res, err := tx.Exec(userQuery, username, passwordHash, name, birthDate, phone)
+	res, err := tx.ExecContext(ctx, userQuery, username, passwordHash, name, birthDate, phone)
 	if err != nil {
 		var mysqlErr *mysql.MySQLError
 		if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 {
@@ -57,7 +58,7 @@ func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone st
 		return 0, err
 	}
 
-	if _, err := tx.Exec("INSERT INTO wallets (user_id, balance) VALUES (?, 0)", userID); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO wallets (user_id, balance) VALUES (?, 0)", userID); err != nil {
 		return 0, err
 	}
 
@@ -68,10 +69,10 @@ func (s *AuthStore) CreateUser(username, passwordHash, name, birthDate, phone st
 	return userID, nil
 }
 
-func (s *AuthStore) FindUserByUsername(username string) (*model.User, error) {
+func (s *AuthStore) FindUserByUsername(ctx context.Context, username string) (*model.User, error) {
 	var u model.User
 	query := `SELECT id, username, password_hash, name, phone FROM users WHERE username = ?`
-	err := s.db.QueryRow(query, username).Scan(
+	err := s.db.QueryRowContext(ctx, query, username).Scan(
 		&u.ID,
 		&u.Username,
 		&u.PasswordHash,
@@ -84,13 +85,13 @@ func (s *AuthStore) FindUserByUsername(username string) (*model.User, error) {
 	return &u, nil
 }
 
-func (s *AuthStore) CreateSession(sessionID string, userID uint64, expiresAt time.Time) error {
+func (s *AuthStore) CreateSession(ctx context.Context, sessionID string, userID uint64, expiresAt time.Time) error {
 	query := `INSERT INTO sessions (session_id, user_id, expires_at) VALUES (?, ?, ?)`
-	_, err := s.db.Exec(query, sessionID, userID, expiresAt)
+	_, err := s.db.ExecContext(ctx, query, sessionID, userID, expiresAt)
 	return err
 }
 
-func (s *AuthStore) FindUserBySessionID(sessionID string) (*model.User, error) {
+func (s *AuthStore) FindUserBySessionID(ctx context.Context, sessionID string) (*model.User, error) {
 	var u model.User
 	query := `
 		SELECT u.id, u.username, u.name, u.phone
@@ -98,7 +99,7 @@ func (s *AuthStore) FindUserBySessionID(sessionID string) (*model.User, error) {
 		INNER JOIN users u ON s.user_id = u.id
 		WHERE s.session_id = ? AND s.expires_at > ?
 	`
-	err := s.db.QueryRow(query, sessionID, time.Now()).Scan(
+	err := s.db.QueryRowContext(ctx, query, sessionID, time.Now()).Scan(
 		&u.ID,
 		&u.Username,
 		&u.Name,
@@ -110,7 +111,7 @@ func (s *AuthStore) FindUserBySessionID(sessionID string) (*model.User, error) {
 	return &u, nil
 }
 
-func (s *AuthStore) DeleteSession(sessionID string) error {
-	_, err := s.db.Exec("DELETE FROM sessions WHERE session_id = ?", sessionID)
+func (s *AuthStore) DeleteSession(ctx context.Context, sessionID string) error {
+	_, err := s.db.ExecContext(ctx, "DELETE FROM sessions WHERE session_id = ?", sessionID)
 	return err
 }

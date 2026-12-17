@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/cjsarkii/personal-office-license/internal/handler"
 	"github.com/cjsarkii/personal-office-license/internal/store"
@@ -69,9 +74,49 @@ func main() {
 	// 정적 웹 파일 제공 (web/index.html 등)
 	mux.Handle("GET /", http.FileServer(http.Dir("web")))
 
-	// 4. 서버 실행
-	log.Println("서버 실행 중: http://0.0.0.0:8080")
-	if err := http.ListenAndServe(":8080", mux); err != nil {
-		log.Fatal(err)
+	// 4. 서버 설정 (단계별 타임아웃 적용)
+	srv := &http.Server{
+		Addr:              ":8080",
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
+
+	// 5. 종료 신호(SIGINT, SIGTERM) 감지 및 서버 비동기 실행
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Println("서버 실행 중: http://0.0.0.0:8080")
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+	}()
+
+	// 종료 신호 또는 서버 시작·실행 오류 대기
+	select {
+	case err := <-errCh:
+		log.Printf("서버 실행 오류: %v", err)
+		return
+	case <-sigCtx.Done():
+		stop()
+		log.Println("종료 신호 수신: 처리 중인 요청을 마무리합니다...")
+	}
+
+	// 6. 우아한 종료 (최대 10초 대기)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("우아한 종료 시간 초과(강제 종료 전환): %v", err)
+		if closeErr := srv.Close(); closeErr != nil {
+			log.Printf("서버 강제 종료 오류: %v", closeErr)
+		}
+		return
+	}
+
+	log.Println("서버가 안전하게 종료되었습니다.")
 }

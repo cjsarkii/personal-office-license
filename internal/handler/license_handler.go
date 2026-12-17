@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -40,14 +39,13 @@ func (h *LicenseHandler) HandleGetLicenseStatus(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	result, err := h.store.GetLicenseStatus(key)
+	result, err := h.store.GetLicenseStatus(r.Context(), key)
 	if err != nil {
 		if errors.Is(err, model.ErrLicenseNotFound) {
 			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
-		log.Printf("라이선스 상태 조회 중 DB 오류: %v", err)
-		writeError(w, http.StatusInternalServerError, "라이선스 상태 조회 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "라이선스 상태 조회 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -82,7 +80,7 @@ func (h *LicenseHandler) HandleActivateLicense(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	result, err := h.store.ActivateLicense(user.ID, productFamily, key)
+	result, err := h.store.ActivateLicense(r.Context(), user.ID, productFamily, key)
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrLicenseNotFound):
@@ -94,8 +92,7 @@ func (h *LicenseHandler) HandleActivateLicense(w http.ResponseWriter, r *http.Re
 		case errors.Is(err, model.ErrLicenseAlreadyActivated), errors.Is(err, model.ErrLicenseRevoked):
 			writeError(w, http.StatusConflict, err.Error())
 		default:
-			log.Printf("정품 인증 중 DB 오류 (user_id=%d): %v", user.ID, err)
-			writeError(w, http.StatusInternalServerError, "정품 인증 처리 중 오류가 발생했습니다.")
+			writeInternalError(w, r, "정품 인증 처리 중 오류가 발생했습니다.", err)
 		}
 		return
 	}
@@ -116,7 +113,7 @@ func (h *LicenseHandler) HandleDownloadLicense(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	productCode, err := h.store.GetDownloadProductCode(user.ID, key)
+	productCode, err := h.store.GetDownloadProductCode(r.Context(), user.ID, key)
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrLicenseNotFound):
@@ -126,32 +123,34 @@ func (h *LicenseHandler) HandleDownloadLicense(w http.ResponseWriter, r *http.Re
 		case errors.Is(err, model.ErrLicenseNotActivated), errors.Is(err, model.ErrDownloadRevoked):
 			writeError(w, http.StatusConflict, err.Error())
 		default:
-			log.Printf("설치 파일 다운로드 조회 중 DB 오류 (user_id=%d): %v", user.ID, err)
-			writeError(w, http.StatusInternalServerError, "설치 파일 다운로드 처리 중 오류가 발생했습니다.")
+			writeInternalError(w, r, "설치 파일 다운로드 처리 중 오류가 발생했습니다.", err)
 		}
 		return
 	}
 
 	filename, ok := resolveDownloadFilename(productCode)
 	if !ok {
-		log.Printf("다운로드 파일 매핑 누락 (product_code=%s)", productCode)
-		writeError(w, http.StatusInternalServerError, "설치 파일을 준비하는 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "설치 파일을 준비하는 중 오류가 발생했습니다.", fmt.Errorf("다운로드 파일 매핑 누락 (product_code=%s)", productCode))
 		return
 	}
 
 	filePath := filepath.Join(downloadsDir, filename)
 	file, err := os.Open(filePath)
 	if err != nil {
-		log.Printf("설치 파일 열기 실패 (path=%s): %v", filePath, err)
-		writeError(w, http.StatusInternalServerError, "설치 파일을 준비하는 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "설치 파일을 준비하는 중 오류가 발생했습니다.", err)
 		return
 	}
 	defer file.Close()
 
 	info, err := file.Stat()
-	if err != nil || info.IsDir() {
-		log.Printf("설치 파일 정보 확인 실패 (path=%s): %v", filePath, err)
-		writeError(w, http.StatusInternalServerError, "설치 파일을 준비하는 중 오류가 발생했습니다.")
+	if err != nil {
+		writeInternalError(w, r, "설치 파일을 준비하는 중 오류가 발생했습니다.", err)
+		return
+	}
+	// 리눅스는 '모든것은 파일이다.'라는 원칙으로 인해 디렉토리도 파일로 취급한다.
+	// 따라서 file.Stat()가 디렉토리자체를 err로 잡아낼수가 없기때문에 info.IsDir()의 분기를 통해 한번더 안전하게 잡아내고 진행한다.
+	if info.IsDir() {
+		writeInternalError(w, r, "설치 파일을 준비하는 중 오류가 발생했습니다.", fmt.Errorf("설치 파일 경로가 디렉터리입니다 (path=%s)", filePath))
 		return
 	}
 

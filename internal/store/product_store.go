@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 
 	"github.com/cjsarkii/personal-office-license/internal/model"
@@ -15,8 +16,8 @@ func NewProductStore(db *sql.DB) *ProductStore {
 	return &ProductStore{db: db}
 }
 
-func (s *ProductStore) ListProducts() ([]model.ProductItem, error) {
-	rows, err := s.db.Query(`
+func (s *ProductStore) ListProducts(ctx context.Context) ([]model.ProductItem, error) {
+	rows, err := s.db.QueryContext(ctx, `
 		SELECT product_code, product_family, tier, product_name, price, stock
 		FROM products
 		ORDER BY sort_order ASC, product_code ASC

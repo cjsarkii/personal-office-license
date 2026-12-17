@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 
@@ -21,9 +22,9 @@ func NewWalletStore(db *sql.DB) *WalletStore {
 	return &WalletStore{db: db}
 }
 
-func (s *WalletStore) GetBalance(userID uint64) (int64, error) {
+func (s *WalletStore) GetBalance(ctx context.Context, userID uint64) (int64, error) {
 	var balance int64
-	err := s.db.QueryRow("SELECT balance FROM wallets WHERE user_id = ?", userID).Scan(&balance)
+	err := s.db.QueryRowContext(ctx, "SELECT balance FROM wallets WHERE user_id = ?", userID).Scan(&balance)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, model.ErrWalletNotFound
@@ -34,19 +35,19 @@ func (s *WalletStore) GetBalance(userID uint64) (int64, error) {
 }
 
 // Charge는 트랜잭션과 행 잠금(FOR UPDATE)으로 특정 회원의 포인트를 안전하게 충전한다.
-func (s *WalletStore) Charge(userID uint64, amount int64) (int64, error) {
+func (s *WalletStore) Charge(ctx context.Context, userID uint64, amount int64) (int64, error) {
 	if amount <= 0 || amount > maxChargeAmount {
 		return 0, model.ErrInvalidChargeAmount
 	}
 
-	tx, err := s.db.Begin()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback()
 
 	var currentBalance int64
-	err = tx.QueryRow("SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE", userID).Scan(&currentBalance)
+	err = tx.QueryRowContext(ctx, "SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE", userID).Scan(&currentBalance)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return 0, model.ErrWalletNotFound
@@ -59,7 +60,7 @@ func (s *WalletStore) Charge(userID uint64, amount int64) (int64, error) {
 		return 0, model.ErrExceedMaxBalance
 	}
 
-	if _, err := tx.Exec("UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
 		return 0, err
 	}
 

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"strings"
@@ -18,7 +19,7 @@ func NewLicenseStore(db *sql.DB) *LicenseStore {
 }
 
 // GetLicenseStatus는 CD-Key의 제품 정보, 현재 상태, 마스킹된 소유자 이름을 조회한다.
-func (s *LicenseStore) GetLicenseStatus(key string) (*model.LicenseStatusResponse, error) {
+func (s *LicenseStore) GetLicenseStatus(ctx context.Context, key string) (*model.LicenseStatusResponse, error) {
 	query := `
 		SELECT lk.license_key, p.product_family, p.product_name, p.tier, lk.status, u.name
 		FROM license_keys lk
@@ -28,7 +29,7 @@ func (s *LicenseStore) GetLicenseStatus(key string) (*model.LicenseStatusRespons
 	`
 	var res model.LicenseStatusResponse
 	var rawOwnerName string
-	err := s.db.QueryRow(query, key).Scan(
+	err := s.db.QueryRowContext(ctx, query, key).Scan(
 		&res.Key,
 		&res.ProductFamily,
 		&res.ProductName,
@@ -48,8 +49,8 @@ func (s *LicenseStore) GetLicenseStatus(key string) (*model.LicenseStatusRespons
 }
 
 // ActivateLicense는 본인 소유 여부, 프로그램 일치 여부, 미사용 상태를 확인한 뒤 정품 인증을 확정한다.
-func (s *LicenseStore) ActivateLicense(userID uint64, productFamily, key string) (*model.ActivateLicenseResponse, error) {
-	tx, err := s.db.Begin()
+func (s *LicenseStore) ActivateLicense(ctx context.Context, userID uint64, productFamily, key string) (*model.ActivateLicenseResponse, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +65,7 @@ func (s *LicenseStore) ActivateLicense(userID uint64, productFamily, key string)
 		WHERE license_key = ?
 		FOR UPDATE
 	`
-	err = tx.QueryRow(lockQuery, key).Scan(&licenseID, &ownerID, &productCode, &status)
+	err = tx.QueryRowContext(ctx, lockQuery, key).Scan(&licenseID, &ownerID, &productCode, &status)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, model.ErrLicenseNotFound
@@ -84,7 +85,7 @@ func (s *LicenseStore) ActivateLicense(userID uint64, productFamily, key string)
 		FROM products
 		WHERE product_code = ?
 	`
-	if err := tx.QueryRow(productQuery, productCode).Scan(&actualFamily, &productName); err != nil {
+	if err := tx.QueryRowContext(ctx, productQuery, productCode).Scan(&actualFamily, &productName); err != nil {
 		return nil, err
 	}
 
@@ -111,7 +112,7 @@ func (s *LicenseStore) ActivateLicense(userID uint64, productFamily, key string)
 		SET status = 'ACTIVATED', activated_at = NOW()
 		WHERE id = ?
 	`
-	if _, err := tx.Exec(updateQuery, licenseID); err != nil {
+	if _, err := tx.ExecContext(ctx, updateQuery, licenseID); err != nil {
 		return nil, err
 	}
 
@@ -126,7 +127,7 @@ func (s *LicenseStore) ActivateLicense(userID uint64, productFamily, key string)
 }
 
 // GetDownloadProductCode는 본인 소유 및 정품 인증 완료 여부를 검증하고 상품 코드를 반환한다.
-func (s *LicenseStore) GetDownloadProductCode(userID uint64, key string) (string, error) {
+func (s *LicenseStore) GetDownloadProductCode(ctx context.Context, userID uint64, key string) (string, error) {
 	var ownerID uint64
 	var productCode, status string
 
@@ -135,7 +136,7 @@ func (s *LicenseStore) GetDownloadProductCode(userID uint64, key string) (string
 		FROM license_keys
 		WHERE license_key = ?
 	`
-	err := s.db.QueryRow(query, key).Scan(&ownerID, &productCode, &status)
+	err := s.db.QueryRowContext(ctx, query, key).Scan(&ownerID, &productCode, &status)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", model.ErrLicenseNotFound

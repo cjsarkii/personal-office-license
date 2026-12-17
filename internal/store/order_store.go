@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -29,8 +30,8 @@ func NewOrderStore(db *sql.DB) *OrderStore {
 
 // CreateOrder는 단일 트랜잭션 안에서 중복 결제 차단, 포인트·재고 차감, 주문·CD-Key 발급을 처리한다.
 // 반환값 replayed가 true면 기존 주문 결과를 재응답(중복 결제 차단)했음을 뜻한다.
-func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey string) (*model.CreateOrderResponse, bool, error) {
-	tx, err := s.db.Begin()
+func (s *OrderStore) CreateOrder(ctx context.Context, userID uint64, productCode, idempotencyKey string) (*model.CreateOrderResponse, bool, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -38,7 +39,7 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 
 	// 1) 본인 지갑 행 잠금 (같은 회원의 동시 구매 요청을 여기서 줄 세움)
 	var currentBalance int64
-	err = tx.QueryRow(
+	err = tx.QueryRowContext(ctx,
 		"SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE",
 		userID,
 	).Scan(&currentBalance)
@@ -59,7 +60,7 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 		INNER JOIN products p ON p.product_code = o.product_code
 		WHERE o.user_id = ? AND o.idempotency_key = ?
 	`
-	err = tx.QueryRow(lookupQuery, userID, idempotencyKey).Scan(
+	err = tx.QueryRowContext(ctx, lookupQuery, userID, idempotencyKey).Scan(
 		&existing.OrderID,
 		&existingProductCode,
 		&existing.Key,
@@ -87,7 +88,7 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 		WHERE product_code = ?
 		FOR UPDATE
 	`
-	err = tx.QueryRow(productQuery, productCode).Scan(&productFamily, &productName, &price, &stock)
+	err = tx.QueryRowContext(ctx, productQuery, productCode).Scan(&productFamily, &productName, &price, &stock)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, false, model.ErrProductNotFound
@@ -105,10 +106,10 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 
 	// 5) 포인트 차감 및 상품 재고 1개 차감
 	newBalance := currentBalance - price
-	if _, err := tx.Exec("UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
 		return nil, false, err
 	}
-	if _, err := tx.Exec("UPDATE products SET stock = stock - 1 WHERE product_code = ?", productCode); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE products SET stock = stock - 1 WHERE product_code = ?", productCode); err != nil {
 		return nil, false, err
 	}
 
@@ -117,7 +118,7 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 		INSERT INTO orders (user_id, product_code, price, status, idempotency_key)
 		VALUES (?, ?, ?, 'PAID', ?)
 	`
-	res, err := tx.Exec(orderQuery, userID, productCode, price, idempotencyKey)
+	res, err := tx.ExecContext(ctx, orderQuery, userID, productCode, price, idempotencyKey)
 	if err != nil {
 		return nil, false, err
 	}
@@ -127,7 +128,7 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 	}
 
 	// 7) CD-Key 생성 및 저장 (극히 드문 키 충돌 시 최대 3회 재시도)
-	licenseKey, err := insertUniqueLicenseKey(tx, uint64(orderID), userID, productCode, productFamily)
+	licenseKey, err := insertUniqueLicenseKey(ctx, tx, uint64(orderID), userID, productCode, productFamily)
 	if err != nil {
 		return nil, false, err
 	}
@@ -147,7 +148,7 @@ func (s *OrderStore) CreateOrder(userID uint64, productCode, idempotencyKey stri
 }
 
 // ListOrdersByUser는 로그인한 회원의 주문 및 CD-Key 목록을 최신순으로 조회한다.
-func (s *OrderStore) ListOrdersByUser(userID uint64) ([]model.OrderItem, error) {
+func (s *OrderStore) ListOrdersByUser(ctx context.Context, userID uint64) ([]model.OrderItem, error) {
 	query := `
 		SELECT o.id, lk.license_key, o.product_code, p.product_family, p.product_name,
 		       o.price, o.status, lk.status, o.created_at
@@ -157,7 +158,7 @@ func (s *OrderStore) ListOrdersByUser(userID uint64) ([]model.OrderItem, error) 
 		WHERE o.user_id = ?
 		ORDER BY o.created_at DESC, o.id DESC
 	`
-	rows, err := s.db.Query(query, userID)
+	rows, err := s.db.QueryContext(ctx, query, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -193,8 +194,8 @@ func (s *OrderStore) ListOrdersByUser(userID uint64) ([]model.OrderItem, error) 
 }
 
 // RefundOrder는 본인 소유 미사용(UNUSED) CD-Key를 환불하고 포인트·재고를 복구한다.
-func (s *OrderStore) RefundOrder(userID uint64, key string) (*model.RefundOrderResponse, error) {
-	tx, err := s.db.Begin()
+func (s *OrderStore) RefundOrder(ctx context.Context, userID uint64, key string) (*model.RefundOrderResponse, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +203,7 @@ func (s *OrderStore) RefundOrder(userID uint64, key string) (*model.RefundOrderR
 
 	// 1) 본인 지갑 행 잠금 (wallets -> license_keys -> orders -> products 순서 고정)
 	var currentBalance int64
-	err = tx.QueryRow(
+	err = tx.QueryRowContext(ctx,
 		"SELECT balance FROM wallets WHERE user_id = ? FOR UPDATE",
 		userID,
 	).Scan(&currentBalance)
@@ -222,7 +223,7 @@ func (s *OrderStore) RefundOrder(userID uint64, key string) (*model.RefundOrderR
 		WHERE license_key = ?
 		FOR UPDATE
 	`
-	err = tx.QueryRow(keyQuery, key).Scan(&licenseID, &orderID, &ownerID, &productCode, &keyStatus)
+	err = tx.QueryRowContext(ctx, keyQuery, key).Scan(&licenseID, &orderID, &ownerID, &productCode, &keyStatus)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, model.ErrLicenseNotFound
@@ -254,7 +255,7 @@ func (s *OrderStore) RefundOrder(userID uint64, key string) (*model.RefundOrderR
 		WHERE id = ?
 		FOR UPDATE
 	`
-	if err := tx.QueryRow(orderQuery, orderID).Scan(&orderPrice, &orderStatus); err != nil {
+	if err := tx.QueryRowContext(ctx, orderQuery, orderID).Scan(&orderPrice, &orderStatus); err != nil {
 		return nil, err
 	}
 	if orderStatus != "PAID" {
@@ -262,20 +263,20 @@ func (s *OrderStore) RefundOrder(userID uint64, key string) (*model.RefundOrderR
 	}
 
 	// 4) 재고 복구 · 포인트 복구 · 주문 REFUNDED · 키 REVOKED 일괄 반영 후 확정
-	if _, err := tx.Exec("UPDATE products SET stock = stock + 1 WHERE product_code = ?", productCode); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE products SET stock = stock + 1 WHERE product_code = ?", productCode); err != nil {
 		return nil, err
 	}
 
 	newBalance := currentBalance + orderPrice
-	if _, err := tx.Exec("UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE wallets SET balance = ? WHERE user_id = ?", newBalance, userID); err != nil {
 		return nil, err
 	}
 
-	if _, err := tx.Exec("UPDATE orders SET status = 'REFUNDED', refunded_at = NOW() WHERE id = ?", orderID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE orders SET status = 'REFUNDED', refunded_at = NOW() WHERE id = ?", orderID); err != nil {
 		return nil, err
 	}
 
-	if _, err := tx.Exec("UPDATE license_keys SET status = 'REVOKED', revoked_at = NOW() WHERE id = ?", licenseID); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE license_keys SET status = 'REVOKED', revoked_at = NOW() WHERE id = ?", licenseID); err != nil {
 		return nil, err
 	}
 
@@ -292,7 +293,7 @@ func (s *OrderStore) RefundOrder(userID uint64, key string) (*model.RefundOrderR
 }
 
 // insertUniqueLicenseKey는 무작위 CD-Key를 만들어 license_keys에 저장한다.
-func insertUniqueLicenseKey(tx *sql.Tx, orderID, userID uint64, productCode, productFamily string) (string, error) {
+func insertUniqueLicenseKey(ctx context.Context, tx *sql.Tx, orderID, userID uint64, productCode, productFamily string) (string, error) {
 	keyQuery := `
 		INSERT INTO license_keys (license_key, order_id, user_id, product_code, status)
 		VALUES (?, ?, ?, ?, 'UNUSED')
@@ -303,7 +304,7 @@ func insertUniqueLicenseKey(tx *sql.Tx, orderID, userID uint64, productCode, pro
 			return "", err
 		}
 
-		if _, err := tx.Exec(keyQuery, key, orderID, userID, productCode); err != nil {
+		if _, err := tx.ExecContext(ctx, keyQuery, key, orderID, userID, productCode); err != nil {
 			var mysqlErr *mysql.MySQLError
 			if errors.As(err, &mysqlErr) && mysqlErr.Number == 1062 && strings.Contains(mysqlErr.Message, "uk_license_keys_key") {
 				continue

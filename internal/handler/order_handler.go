@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"log"
 	"net/http"
 	"strings"
 
@@ -54,7 +53,7 @@ func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	result, replayed, err := h.store.CreateOrder(user.ID, productCode, idempotencyKey)
+	result, replayed, err := h.store.CreateOrder(r.Context(), user.ID, productCode, idempotencyKey)
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrWalletNotFound), errors.Is(err, model.ErrProductNotFound):
@@ -64,8 +63,7 @@ func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request)
 		case errors.Is(err, model.ErrOutOfStock), errors.Is(err, model.ErrIdempotencyConflict):
 			writeError(w, http.StatusConflict, err.Error())
 		default:
-			log.Printf("주문 처리 중 DB 오류 (user_id=%d, product_code=%s): %v", user.ID, productCode, err)
-			writeError(w, http.StatusInternalServerError, "주문 처리 중 오류가 발생했습니다.")
+			writeInternalError(w, r, "주문 처리 중 오류가 발생했습니다.", err)
 		}
 		return
 	}
@@ -84,10 +82,9 @@ func (h *OrderHandler) HandleListOrders(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	orders, err := h.store.ListOrdersByUser(user.ID)
+	orders, err := h.store.ListOrdersByUser(r.Context(), user.ID)
 	if err != nil {
-		log.Printf("주문 목록 조회 중 DB 오류 (user_id=%d): %v", user.ID, err)
-		writeError(w, http.StatusInternalServerError, "주문 목록 조회 중 오류가 발생했습니다.")
+		writeInternalError(w, r, "주문 목록 조회 중 오류가 발생했습니다.", err)
 		return
 	}
 
@@ -116,7 +113,7 @@ func (h *OrderHandler) HandleRefundOrder(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	result, err := h.store.RefundOrder(user.ID, key)
+	result, err := h.store.RefundOrder(r.Context(), user.ID, key)
 	if err != nil {
 		switch {
 		case errors.Is(err, model.ErrLicenseNotFound), errors.Is(err, model.ErrWalletNotFound):
@@ -126,8 +123,7 @@ func (h *OrderHandler) HandleRefundOrder(w http.ResponseWriter, r *http.Request)
 		case errors.Is(err, model.ErrRefundActivatedKey), errors.Is(err, model.ErrOrderAlreadyRefunded):
 			writeError(w, http.StatusConflict, err.Error())
 		default:
-			log.Printf("주문 환불 중 DB 오류 (user_id=%d): %v", user.ID, err)
-			writeError(w, http.StatusInternalServerError, "주문 환불 처리 중 오류가 발생했습니다.")
+			writeInternalError(w, r, "주문 환불 처리 중 오류가 발생했습니다.", err)
 		}
 		return
 	}

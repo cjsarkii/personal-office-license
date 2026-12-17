@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 )
 
@@ -19,4 +22,15 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 // writeError는 모든 API에서 동일한 형식({"error": "사유"})으로 오류를 응답한다.
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, errorResponse{Error: msg})
+}
+
+// writeInternalError는 예상치 못한 500 서버 내부 오류를 통일된 형식으로 로그에 남기고,
+// 브라우저에는 내부 정보를 숨긴 안전한 안내 문구만 응답한다.
+func writeInternalError(w http.ResponseWriter, r *http.Request, msg string, err error) {
+	if errors.Is(err, context.Canceled) {
+		log.Printf("[취소] %s %s: 클라이언트 연결 종료 (%v)", r.Method, r.URL.Path, err)
+		return
+	}
+	log.Printf("[500] %s %s: %v", r.Method, r.URL.Path, err)
+	writeError(w, http.StatusInternalServerError, msg)
 }
