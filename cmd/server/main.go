@@ -3,11 +3,14 @@ package main
 import (
 	"log"
 	"net/http"
+
+	"github.com/cjsarkii/personal-office-license/internal/handler"
+	"github.com/cjsarkii/personal-office-license/internal/store"
 )
 
 func main() {
 	// 1. DB 연결
-	db, err := openDB()
+	db, err := store.OpenDB()
 	if err != nil {
 		log.Fatalf("서버 시작 실패: %v", err)
 	}
@@ -16,25 +19,25 @@ func main() {
 
 	// 2. 부품 조립 (저장소 -> 요청처리기)
 	// 하나의 DB 연결 통로(db)를 authStore와 walletStore가 함께 사용
-	authStore := NewAuthStore(db)
-	authHandler := NewAuthHandler(authStore)
+	authStore := store.NewAuthStore(db)
+	authHandler := handler.NewAuthHandler(authStore)
 
 	// 지갑 요청처리기는 로그인 쿠키 확인을 위해 authStore도 함께 전달받음
-	walletStore := NewWalletStore(db)
-	walletHandler := NewWalletHandler(walletStore, authStore)
+	walletStore := store.NewWalletStore(db)
+	walletHandler := handler.NewWalletHandler(walletStore, authStore)
 
 	// 상품 요청처리기는 비로그인 상태에서도 조회 가능하므로 productStore만 전달
-	productStore := NewProductStore(db)
-	productHandler := NewProductHandler(productStore)
+	productStore := store.NewProductStore(db)
+	productHandler := handler.NewProductHandler(productStore)
 
 	// 주문 요청처리기는 로그인 쿠키 확인을 위해 authStore도 함께 전달받음
-	orderStore := NewOrderStore(db)
-	orderHandler := NewOrderHandler(orderStore, authStore)
+	orderStore := store.NewOrderStore(db)
+	orderHandler := handler.NewOrderHandler(orderStore, authStore)
 
 	// 라이선스 조회 요청처리기는 비로그인 상태에서도 조회 가능
 	// 라이선스 정품 인증을 위해서는 로그인 정보가 필요하므로 authStore함께 전달
-	licenseStore := NewLicenseStore(db)
-	licenseHandler := NewLicenseHandler(licenseStore, authStore)
+	licenseStore := store.NewLicenseStore(db)
+	licenseHandler := handler.NewLicenseHandler(licenseStore, authStore)
 
 	// 3. 주소 연결 (ServeMux 안내판 생성 및 API 매칭)
 	mux := http.NewServeMux()
