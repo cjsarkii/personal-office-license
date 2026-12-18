@@ -191,8 +191,12 @@ function switchView(viewName) {
     btn.classList.toggle("active", btn.dataset.tab === viewName);
   });
 
+  // 스토어 탭 진입 시 최신 상품 재고와(로그인 상태라면) 내 보유 키 목록도 함께 동기화
   if (viewName === "store") {
     loadProducts();
+    if (state.user) {
+      loadOrders();
+    }
   }
 
   if (viewName === "activate") {
@@ -224,9 +228,11 @@ function renderAuthUI() {
     document.getElementById("headerUserName").textContent = (state.user.name || state.user.username) + "님";
   }
 
+  // 로그인 상태 변경 시 인증·환불·마이페이지와 함께 스토어 카드도 다시 그림
   renderActivateView();
   renderRefundView();
   renderMyPage();
+  renderProducts();
 }
 
 function renderActivateView() {
@@ -243,6 +249,18 @@ function renderRefundView() {
 }
 
 /* 스토어 렌더링 */
+// 내 보유 목록(state.myKeys) 중 활성 상태(UNUSED · ACTIVATED)인 상품 코드만 Set으로 추출
+function getOwnedProductCodes() {
+  const owned = new Set();
+  for (const item of state.myKeys) {
+    if (item.status === "UNUSED" || item.status === "ACTIVATED") {
+      owned.add(item.product_code);
+    }
+  }
+  return owned;
+}
+
+// 스토어 상품 카드 렌더링 (우선순위: 보유 중 -> 품절 -> 구매 가능)
 function renderProducts() {
   const grid = document.getElementById("productGrid");
 
@@ -257,10 +275,20 @@ function renderProducts() {
     return;
   }
 
+  const ownedCodes = getOwnedProductCodes();
+
   grid.innerHTML = list.map((p) => {
     const tierLabel = p.tier === "STD" ? "STANDARD" : p.tier === "PRO" ? "PRO" : "ENTERPRISE";
-    const stockClass = p.stock <= 0 ? "soldout" : p.stock <= 5 ? "low" : "";
-    const stockText = p.stock <= 0 ? "품절" : "잔여 " + p.stock + "개";
+    const isOwned = ownedCodes.has(p.product_code);
+    const isSoldOut = p.stock <= 0;
+
+    // 보유 중이면 재고가 0개여도 품절 대신 보유 중을 우선 표시
+    const stockClass = isOwned ? "owned" : isSoldOut ? "soldout" : p.stock <= 5 ? "low" : "";
+    const stockText = isOwned ? "보유 중" : isSoldOut ? "품절" : "잔여 " + p.stock + "개";
+    const btnClass = isOwned ? "btn btn-outline btn-full buy-btn" : "btn btn-primary btn-full buy-btn";
+    const btnText = isOwned ? "이미 보유 중인 상품" : isSoldOut ? "품절" : "구매하기";
+    const isDisabled = isOwned || isSoldOut;
+
     const features = PRODUCT_FEATURES[p.product_code] || [];
     const featureHtml = features.map((f) => "<li>" + f + "</li>").join("");
 
@@ -275,8 +303,8 @@ function renderProducts() {
           <div class="product-price">${formatWon(p.price)}</div>
           <ul class="feature-list">${featureHtml}</ul>
         </div>
-        <button class="btn btn-primary btn-full buy-btn" data-code="${p.product_code}" type="button" ${p.stock <= 0 ? "disabled" : ""}>
-          ${p.stock <= 0 ? "품절" : "구매하기"}
+        <button class="${btnClass}" data-code="${p.product_code}" type="button" ${isDisabled ? "disabled" : ""}>
+          ${btnText}
         </button>
       </article>
     `;
@@ -382,6 +410,7 @@ async function loadWallet() {
   } catch (_) { }
 }
 
+// 주문 목록 조회 완료 시 마이페이지와 스토어 화면을 함께 갱신
 async function loadOrders() {
   try {
     const data = await apiRequest("/api/orders", { method: "GET" });
@@ -392,6 +421,7 @@ async function loadOrders() {
     state.ordersError = err.message || "라이선스 목록을 불러오지 못했습니다.";
   }
   renderMyPage();
+  renderProducts();
 }
 
 async function loadProducts() {
@@ -435,9 +465,10 @@ document.getElementById("familySelector").addEventListener("click", (e) => {
 });
 
 /* 상품 구매 */
+// 상품 구매 클릭 시 비활성화 버튼 방어 및 오류 발생 시 최신 상태 재동기화
 document.getElementById("productGrid").addEventListener("click", async (e) => {
   const btn = e.target.closest(".buy-btn");
-  if (!btn) return;
+  if (!btn || btn.disabled) return;
 
   if (!state.user) {
     showToast("상품을 구매하려면 먼저 로그인해 주세요.", "error");
@@ -447,7 +478,6 @@ document.getElementById("productGrid").addEventListener("click", async (e) => {
 
   const productCode = btn.dataset.code;
   btn.disabled = true;
-  // 5) productGrid 구매 버튼 클릭 성공 시 (unshift 대신 서버 기준 최신 재고·보관함 동기화)
   try {
     const data = await apiRequest("/api/orders", {
       method: "POST",
@@ -461,6 +491,10 @@ document.getElementById("productGrid").addEventListener("click", async (e) => {
     await loadOrders();
   } catch (err) {
     showToast(err.message, "error");
+    await loadProducts();
+    if (state.user) {
+      await loadOrders();
+    }
   } finally {
     btn.disabled = false;
   }

@@ -60,7 +60,10 @@ func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusNotFound, err.Error())
 		case errors.Is(err, model.ErrInsufficientBalance):
 			writeError(w, http.StatusBadRequest, err.Error())
-		case errors.Is(err, model.ErrOutOfStock), errors.Is(err, model.ErrIdempotencyConflict):
+			// 재고 부족 · 멱등키 충돌 · 이미 보유 중인 상품 요청을 409 Conflict로 응답
+		case errors.Is(err, model.ErrOutOfStock),
+			errors.Is(err, model.ErrIdempotencyConflict),
+			errors.Is(err, model.ErrAlreadyOwnedProduct):
 			writeError(w, http.StatusConflict, err.Error())
 		default:
 			writeInternalError(w, r, "주문 처리 중 오류가 발생했습니다.", err)

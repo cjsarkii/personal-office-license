@@ -78,6 +78,22 @@ func (s *OrderStore) CreateOrder(ctx context.Context, userID uint64, productCode
 		return nil, false, err
 	}
 
+	// 동일 상품 활성 키(UNUSED · ACTIVATED) 보유 여부 확인 (환불 REVOKED는 제외)
+	var activeKeyID uint64
+	ownedQuery := `
+		SELECT id
+		FROM license_keys
+		WHERE user_id = ? AND product_code = ? AND status IN ('UNUSED', 'ACTIVATED')
+		LIMIT 1
+	`
+	err = tx.QueryRowContext(ctx, ownedQuery, userID, productCode).Scan(&activeKeyID)
+	if err == nil {
+		return nil, false, model.ErrAlreadyOwnedProduct
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+
 	// 3) 상품 행 잠금 및 가격·재고 조회 (잠금 순서: wallets -> products 고정)
 	var productFamily, productName string
 	var price int64

@@ -8,6 +8,7 @@ var (
 	ErrOutOfStock          = errors.New("재고가 부족합니다.")
 	ErrInsufficientBalance = errors.New("포인트가 부족합니다.")
 	ErrIdempotencyConflict = errors.New("이미 다른 상품 구매에 사용된 요청 키입니다.")
+	ErrAlreadyOwnedProduct = errors.New("이미 보유 중인 상품입니다.")
 
 	// 환불 처리용 고정 에러
 	ErrRefundNotOwner       = errors.New("본인이 구매한 CD-Key만 환불할 수 있습니다.")
