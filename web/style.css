@@ -586,13 +586,14 @@ select {
   color: var(--amber);
 }
 
+/* 1~3: 상품 카드 우측 상단 상태 문구 색상(품절 · 보유 중) */
 .stock-text.soldout {
   color: var(--red);
 }
 
-/* 1~3: 상품 카드 우측 상단 상태 문구 색상(품절 · 보유 중) */
-.stock-text.soldout { color: var(--red); }
-.stock-text.owned { color: var(--accent); }
+.stock-text.owned {
+  color: var(--accent);
+}
 
 .product-name {
   font-size: 17px;
