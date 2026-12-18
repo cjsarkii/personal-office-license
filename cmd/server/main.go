@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -88,6 +89,17 @@ func main() {
 	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	// 백그라운드 만료 세션 청소 고루틴 시작 (1시간 주기, 종료 신호 시 함께 정리)
+	cleanupCtx, cancelCleanup := context.WithCancel(sigCtx)
+	var bgWg sync.WaitGroup
+	bgWg.Add(1)
+	go func() {
+		defer bgWg.Done()
+		runSessionCleanup(cleanupCtx, authStore, 1*time.Hour)
+	}()
+	defer bgWg.Wait()
+	defer cancelCleanup()
+
 	errCh := make(chan error, 1)
 	go func() {
 		log.Println("서버 실행 중: http://0.0.0.0:8080")
@@ -119,4 +131,39 @@ func main() {
 	}
 
 	log.Println("서버가 안전하게 종료되었습니다.")
+}
+
+// runSessionCleanup은 서버 실행 중 주기적으로 만료된 세션을 DB에서 일괄 삭제한다.
+func runSessionCleanup(ctx context.Context, authStore *store.AuthStore, interval time.Duration) {
+	cleanupOnce := func() {
+		queryCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+
+		deleted, err := authStore.DeleteExpiredSessions(queryCtx, time.Now())
+		if err != nil {
+			if errors.Is(err, context.Canceled) {
+				return
+			}
+			log.Printf("[경고] 만료 세션 정리 실패: %v", err)
+			return
+		}
+		if deleted > 0 {
+			log.Printf("[세션 정리] 만료된 세션 %d건 삭제", deleted)
+		}
+	}
+
+	// 서버 시작 직후 기존에 쌓여 있던 만료 세션 1회 정리
+	cleanupOnce()
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cleanupOnce()
+		}
+	}
 }

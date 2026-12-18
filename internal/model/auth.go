@@ -1,6 +1,9 @@
 package model
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 var (
 	ErrDuplicateUsername = errors.New("이미 사용 중인 아이디입니다")
@@ -14,6 +17,14 @@ type User struct {
 	PasswordHash string
 	Name         string
 	Phone        string
+}
+
+// SessionAuth는 세션 검증 시 회원 정보와 세션의 생성·만료 시각을 함께 전달한다.
+type SessionAuth struct {
+	User      User
+	SessionID string
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
 type CheckUsernameResponse struct {

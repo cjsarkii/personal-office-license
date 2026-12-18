@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -17,8 +18,12 @@ import (
 )
 
 const (
-	sessionCookieName = "session_id"
-	sessionDuration   = 24 * time.Hour // 로그인 유지 시간 (24시간)
+	sessionCookieName      = "session_id"
+	sessionIdleDuration    = 1 * time.Hour    // 최초 로그인 기본 생존 시간 (1시간)
+	sessionExtendThreshold = 30 * time.Minute // 남은 시간이 30분 이하일 때만 연장 (쓰기 쿨타임)
+	sessionExtendStep      = 30 * time.Minute // 조건 충족 시 기존 만료 시각 + 30분 추가 연장
+	sessionMaxLifetime     = 24 * time.Hour   // 최초 로그인 기준 절대 최대 수명 (24시간)
+	maxSessionsPerUser     = 3                // 계정당 최대 동시 세션 수 (3개)
 )
 
 // AuthHandler는 인증 관련 HTTP 요청을 처리한다.
@@ -169,22 +174,13 @@ func (h *AuthHandler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	expiresAt := time.Now().Add(sessionDuration)
-	if err := h.store.CreateSession(r.Context(), sessionID, user.ID, expiresAt); err != nil {
+	now := time.Now().Truncate(time.Second)
+	expiresAt := now.Add(sessionIdleDuration)
+	if err := h.store.CreateSession(r.Context(), sessionID, user.ID, now, expiresAt, maxSessionsPerUser); err != nil {
 		writeInternalError(w, r, "세션 저장 중 오류가 발생했습니다.", err)
 		return
 	}
-
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    sessionID,
-		Path:     "/",
-		Expires:  expiresAt,
-		MaxAge:   int(sessionDuration.Seconds()),
-		HttpOnly: true,
-		Secure:   false, // 로컬 HTTP 개발용 (추후 HTTPS 배포 시 환경변수로 전환)
-		SameSite: http.SameSiteLaxMode,
-	})
+	setSessionCookie(w, sessionID, expiresAt, now)
 
 	writeJSON(w, http.StatusOK, model.LoginResponse{
 		User: model.UserResponse{
@@ -227,7 +223,8 @@ func (h *AuthHandler) HandleLogout(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// authenticateRequest는 요청 쿠키의 session_id로 로그인한 회원을 확인한다.
+// authenticateRequest는 요청 쿠키의 session_id로 로그인한 회원을 확인하고,
+// 절대 수명 초과 여부를 검사한 뒤 남은 시간이 30분 이하이면 30분 추가 연장한다.
 func authenticateRequest(w http.ResponseWriter, r *http.Request, authStore *store.AuthStore) (*model.User, bool) {
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || cookie.Value == "" {
@@ -235,7 +232,8 @@ func authenticateRequest(w http.ResponseWriter, r *http.Request, authStore *stor
 		return nil, false
 	}
 
-	user, err := authStore.FindUserBySessionID(r.Context(), cookie.Value)
+	now := time.Now()
+	auth, err := authStore.FindSessionByID(r.Context(), cookie.Value, now)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			clearSessionCookie(w)
@@ -246,7 +244,55 @@ func authenticateRequest(w http.ResponseWriter, r *http.Request, authStore *stor
 		return nil, false
 	}
 
-	return user, true
+	// 최초 로그인 기준 절대 최대 수명(24시간) 도달 시 즉시 만료 처리
+	maxExpiresAt := auth.CreatedAt.Add(sessionMaxLifetime)
+	if !now.Before(maxExpiresAt) {
+		if delErr := authStore.DeleteSession(r.Context(), auth.SessionID); delErr != nil {
+			log.Printf("[경고] 절대 수명 초과 세션 삭제 실패: %v", delErr)
+		}
+		clearSessionCookie(w)
+		writeError(w, http.StatusUnauthorized, "로그인이 만료되었습니다. 다시 로그인해 주세요.")
+		return nil, false
+	}
+
+	// 남은 시간이 30분 이하일 때만 기존 만료 시각 + 30분 연장 (최대 24시간 상한)
+	remaining := auth.ExpiresAt.Sub(now)
+	if remaining <= sessionExtendThreshold {
+		newExpiresAt := auth.ExpiresAt.Add(sessionExtendStep)
+		if newExpiresAt.After(maxExpiresAt) {
+			newExpiresAt = maxExpiresAt
+		}
+
+		// 실제 늘어날 시간이 있을 때만 조건부 UPDATE 실행 (마지막 30분 반복 쓰기 방지)
+		if newExpiresAt.After(auth.ExpiresAt) {
+			extended, extErr := authStore.ExtendSession(r.Context(), auth.SessionID, auth.ExpiresAt, newExpiresAt)
+			if extErr != nil {
+				log.Printf("[경고] 세션 만료 시각 연장 실패: %v", extErr)
+			} else if extended {
+				setSessionCookie(w, auth.SessionID, newExpiresAt, now)
+			}
+		}
+	}
+
+	user := auth.User
+	return &user, true
+}
+
+func setSessionCookie(w http.ResponseWriter, sessionID string, expiresAt, now time.Time) {
+	maxAge := int(expiresAt.Sub(now).Seconds())
+	if maxAge < 1 {
+		maxAge = 1
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    sessionID,
+		Path:     "/",
+		Expires:  expiresAt,
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   false, // 로컬 HTTP 개발용 (추후 HTTPS 배포 시 환경변수로 전환)
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func clearSessionCookie(w http.ResponseWriter) {
