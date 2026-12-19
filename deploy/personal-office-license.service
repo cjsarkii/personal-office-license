@@ -1,0 +1,21 @@
+[Unit]
+Description=Personal Office License Go Backend Server
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+Type=simple
+User=rocky
+Group=rocky
+WorkingDirectory=/opt/personal-office-license
+EnvironmentFile=/etc/personal-office-license/env
+ExecStart=/opt/personal-office-license/server
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=15
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

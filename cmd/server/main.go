@@ -5,7 +5,9 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -75,9 +77,14 @@ func main() {
 	// 정적 웹 파일 제공 (web/index.html 등)
 	mux.Handle("GET /", http.FileServer(http.Dir("web")))
 
-	// 4. 서버 설정 (단계별 타임아웃 적용)
+	// 4. 서버 설정 (환경변수 우선 수신 주소 + 단계별 타임아웃 적용)
+	serverAddr := strings.TrimSpace(os.Getenv("SERVER_ADDR"))
+	if serverAddr == "" {
+		serverAddr = ":8080"
+	}
+
 	srv := &http.Server{
-		Addr:              ":8080",
+		Addr:              serverAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
@@ -102,7 +109,7 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Println("서버 실행 중: http://0.0.0.0:8080")
+		log.Printf("서버 실행 중: %s", serverAddr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
