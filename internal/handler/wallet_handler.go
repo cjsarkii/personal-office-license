@@ -11,20 +11,20 @@ import (
 
 // WalletHandler는 지갑 조회 및 포인트 충전 요청을 처리한다.
 type WalletHandler struct {
-	store     *store.WalletStore
-	authStore *store.AuthStore
+	store *store.WalletStore
+	auth  *AuthHandler
 }
 
-func NewWalletHandler(walletStore *store.WalletStore, authStore *store.AuthStore) *WalletHandler {
+func NewWalletHandler(walletStore *store.WalletStore, auth *AuthHandler) *WalletHandler {
 	return &WalletHandler{
-		store:     walletStore,
-		authStore: authStore,
+		store: walletStore,
+		auth:  auth,
 	}
 }
 
 // HandleGetWallet은 GET /api/wallet 요청을 처리한다.
 func (h *WalletHandler) HandleGetWallet(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}
@@ -44,7 +44,7 @@ func (h *WalletHandler) HandleGetWallet(w http.ResponseWriter, r *http.Request) 
 
 // HandleChargeWallet은 POST /api/wallet/charge 요청을 처리한다.
 func (h *WalletHandler) HandleChargeWallet(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}

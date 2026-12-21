@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -25,14 +26,21 @@ func main() {
 	defer db.Close()
 	log.Println("MariaDB 연결 성공")
 
+	// 1-1. 세션 쿠키 Secure 환경변수 확인 (미지정 시 로컬 개발용 false)
+	cookieSecure, err := parseCookieSecure()
+	if err != nil {
+		log.Fatalf("서버 설정 오류: %v", err)
+	}
+	log.Printf("세션 쿠키 Secure 설정: %t", cookieSecure)
+
 	// 2. 부품 조립 (저장소 -> 요청처리기)
 	// 하나의 DB 연결 통로(db)를 authStore와 walletStore가 함께 사용
 	authStore := store.NewAuthStore(db)
-	authHandler := handler.NewAuthHandler(authStore)
+	authHandler := handler.NewAuthHandler(authStore, cookieSecure)
 
 	// 지갑 요청처리기는 로그인 쿠키 확인을 위해 authStore도 함께 전달받음
 	walletStore := store.NewWalletStore(db)
-	walletHandler := handler.NewWalletHandler(walletStore, authStore)
+	walletHandler := handler.NewWalletHandler(walletStore, authHandler)
 
 	// 상품 요청처리기는 비로그인 상태에서도 조회 가능하므로 productStore만 전달
 	productStore := store.NewProductStore(db)
@@ -40,12 +48,12 @@ func main() {
 
 	// 주문 요청처리기는 로그인 쿠키 확인을 위해 authStore도 함께 전달받음
 	orderStore := store.NewOrderStore(db)
-	orderHandler := handler.NewOrderHandler(orderStore, authStore)
+	orderHandler := handler.NewOrderHandler(orderStore, authHandler)
 
 	// 라이선스 조회 요청처리기는 비로그인 상태에서도 조회 가능
 	// 라이선스 정품 인증을 위해서는 로그인 정보가 필요하므로 authStore함께 전달
 	licenseStore := store.NewLicenseStore(db)
-	licenseHandler := handler.NewLicenseHandler(licenseStore, authStore)
+	licenseHandler := handler.NewLicenseHandler(licenseStore, authHandler)
 
 	// 3. 주소 연결 (ServeMux 안내판 생성 및 API 매칭)
 	mux := http.NewServeMux()
@@ -172,5 +180,18 @@ func runSessionCleanup(ctx context.Context, authStore *store.AuthStore, interval
 		case <-ticker.C:
 			cleanupOnce()
 		}
+	}
+}
+
+// parseCookieSecure는 COOKIE_SECURE 환경변수를 bool 값으로 변환한다.
+func parseCookieSecure() (bool, error) {
+	raw := strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SECURE")))
+	switch raw {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	default:
+		return false, fmt.Errorf("COOKIE_SECURE 값이 올바르지 않습니다 (true 또는 false만 허용, 입력값: %q)", raw)
 	}
 }

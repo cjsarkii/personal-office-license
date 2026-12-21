@@ -20,14 +20,14 @@ const (
 
 // LicenseHandler는 CD-Key 상태 조회, 정품 인증, 설치 파일 다운로드 요청을 처리한다.
 type LicenseHandler struct {
-	store     *store.LicenseStore
-	authStore *store.AuthStore
+	store *store.LicenseStore
+	auth  *AuthHandler
 }
 
-func NewLicenseHandler(licenseStore *store.LicenseStore, authStore *store.AuthStore) *LicenseHandler {
+func NewLicenseHandler(licenseStore *store.LicenseStore, auth *AuthHandler) *LicenseHandler {
 	return &LicenseHandler{
-		store:     licenseStore,
-		authStore: authStore,
+		store: licenseStore,
+		auth:  auth,
 	}
 }
 
@@ -54,7 +54,7 @@ func (h *LicenseHandler) HandleGetLicenseStatus(w http.ResponseWriter, r *http.R
 
 // HandleActivateLicense는 POST /api/keys/activate 요청을 처리한다.
 func (h *LicenseHandler) HandleActivateLicense(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}
@@ -102,7 +102,7 @@ func (h *LicenseHandler) HandleActivateLicense(w http.ResponseWriter, r *http.Re
 
 // HandleDownloadLicense는 GET /api/keys/download?key=... 요청을 검증하고 설치 파일을 전송한다.
 func (h *LicenseHandler) HandleDownloadLicense(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}

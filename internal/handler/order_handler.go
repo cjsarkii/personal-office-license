@@ -14,20 +14,20 @@ const maxIdempotencyKeyLen = 100
 
 // OrderHandler는 상품 구매, 내 주문 조회, 주문 환불 요청을 처리한다.
 type OrderHandler struct {
-	store     *store.OrderStore
-	authStore *store.AuthStore
+	store *store.OrderStore
+	auth  *AuthHandler
 }
 
-func NewOrderHandler(orderStore *store.OrderStore, authStore *store.AuthStore) *OrderHandler {
+func NewOrderHandler(orderStore *store.OrderStore, auth *AuthHandler) *OrderHandler {
 	return &OrderHandler{
-		store:     orderStore,
-		authStore: authStore,
+		store: orderStore,
+		auth:  auth,
 	}
 }
 
 // HandleCreateOrder는 POST /api/orders 요청을 처리한다.
 func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}
@@ -80,7 +80,7 @@ func (h *OrderHandler) HandleCreateOrder(w http.ResponseWriter, r *http.Request)
 
 // HandleListOrders는 GET /api/orders 요청을 처리한다.
 func (h *OrderHandler) HandleListOrders(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}
@@ -96,7 +96,7 @@ func (h *OrderHandler) HandleListOrders(w http.ResponseWriter, r *http.Request) 
 
 // HandleRefundOrder는 POST /api/orders/refund 요청을 처리한다.
 func (h *OrderHandler) HandleRefundOrder(w http.ResponseWriter, r *http.Request) {
-	user, ok := authenticateRequest(w, r, h.authStore)
+	user, ok := h.auth.authenticateRequest(w, r)
 	if !ok {
 		return
 	}
