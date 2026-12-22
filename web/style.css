@@ -869,17 +869,32 @@ select {
   margin-bottom: 22px;
 }
 
+.wallet-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.wallet-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 14px 0 12px;
+}
+
 .wallet-balance {
   font-size: 30px;
   font-weight: 800;
   color: var(--amber);
-  margin: 10px 0 16px;
+  margin: 0;
+  line-height: 1.2;
 }
 
-.charge-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
+.wallet-sub-desc {
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 .key-list {
@@ -981,6 +996,118 @@ select {
 .lookup-modal-body {
   margin: 14px 0 22px;
   text-align: left;
+}
+
+/* 안내 팝업은 충전 입력·확인 팝업보다 항상 위에 표시 */
+#alertModal {
+  z-index: 300;
+}
+
+/* 포인트 충전 입력 · 확인 팝업 */
+.charge-modal-card {
+  max-width: 440px;
+  text-align: left;
+}
+
+.charge-modal-card .modal-title {
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.charge-balance-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  margin-bottom: 18px;
+  font-size: 13.5px;
+}
+
+.charge-balance-val {
+  font-weight: 700;
+  color: var(--amber);
+  font-size: 15px;
+}
+
+.charge-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.charge-quick-btn.active {
+  border-color: var(--amber);
+  background: rgba(251, 191, 36, 0.24);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+
+.amount-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.amount-input {
+  text-align: right;
+  padding-right: 38px;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount-input::placeholder {
+  font-weight: 400;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.amount-unit {
+  position: absolute;
+  right: 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.charge-notice-box {
+  margin-top: 12px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+}
+
+.charge-notice-box .desc-list {
+  margin-top: 0;
+  gap: 5px;
+}
+
+.charge-notice-box .desc-list li {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.charge-confirm-highlight {
+  color: var(--amber);
+  font-size: 15px;
+}
+
+.charge-confirm-desc {
+  font-size: 14px;
+  color: var(--text-secondary);
+  text-align: center;
+  margin: 16px 0 20px;
+}
+
+.modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
 @media (max-width: 900px) {

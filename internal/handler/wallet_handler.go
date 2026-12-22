@@ -60,7 +60,9 @@ func (h *WalletHandler) HandleChargeWallet(w http.ResponseWriter, r *http.Reques
 
 	balance, err := h.store.Charge(r.Context(), user.ID, req.Amount)
 	if err != nil {
-		if errors.Is(err, model.ErrInvalidChargeAmount) || errors.Is(err, model.ErrExceedMaxBalance) {
+		if errors.Is(err, model.ErrInvalidChargeAmount) ||
+			errors.Is(err, model.ErrInvalidChargeUnit) ||
+			errors.Is(err, model.ErrExceedMaxBalance) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}

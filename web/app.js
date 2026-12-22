@@ -29,6 +29,11 @@ const STATUS_LABELS = {
   REVOKED: "환불 회수 (REVOKED)"
 };
 
+const CHARGE_MIN_AMOUNT = 1000;
+const CHARGE_MAX_AMOUNT = 1000000;
+const CHARGE_UNIT_AMOUNT = 1000;
+const WALLET_MAX_BALANCE = 100000000;
+
 const state = {
   user: null,
   activeTab: "home",
@@ -38,7 +43,8 @@ const state = {
   balance: 0,
   myKeys: [],
   ordersError: "",
-  activatedProduct: null
+  activatedProduct: null,
+  pendingChargeAmount: 0
 };
 
 function closeAlertModal() {
@@ -88,14 +94,78 @@ function closeLookupModal() {
   statusEl.textContent = "-";
   statusEl.className = "status-badge";
 }
+function parseChargeInputValue(rawValue) {
+  const digits = String(rawValue || "").replace(/\D/g, "");
+  if (!digits) return 0;
+  return Number(digits);
+}
+
+function formatChargeInputValue(rawValue) {
+  const digits = String(rawValue || "").replace(/\D/g, "").slice(0, 9);
+  if (!digits) return "";
+  const normalized = digits.replace(/^0+(?=\d)/, "");
+  return Number(normalized).toLocaleString("ko-KR");
+}
+
+function syncQuickChargeButtons(amount) {
+  document.querySelectorAll(".charge-quick-btn").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.quickCharge) === amount);
+  });
+}
+
+function openChargeModal() {
+  state.pendingChargeAmount = 0;
+  document.getElementById("chargeCurrentBalance").textContent = formatWon(state.balance);
+  const input = document.getElementById("chargeAmountInput");
+  input.value = "";
+  syncQuickChargeButtons(0);
+  document.getElementById("chargeConfirmModal").classList.add("hidden");
+  document.getElementById("chargeModal").classList.remove("hidden");
+  setTimeout(() => input.focus(), 0);
+}
+
+function closeChargeModal() {
+  state.pendingChargeAmount = 0;
+  document.getElementById("chargeModal").classList.add("hidden");
+  document.getElementById("chargeConfirmModal").classList.add("hidden");
+  document.getElementById("chargeAmountInput").value = "";
+  syncQuickChargeButtons(0);
+}
+
+function openChargeConfirmModal(amount) {
+  state.pendingChargeAmount = amount;
+  document.getElementById("chargeConfirmAmount").textContent = formatWon(amount);
+  document.getElementById("chargeConfirmAfterBalance").textContent = formatWon(state.balance + amount);
+  document.getElementById("chargeAmountInput").blur();
+  document.getElementById("chargeModal").classList.add("hidden");
+  document.getElementById("chargeConfirmModal").classList.remove("hidden");
+}
+
+function backToChargeModal() {
+  document.getElementById("chargeConfirmModal").classList.add("hidden");
+  document.getElementById("chargeModal").classList.remove("hidden");
+  setTimeout(() => document.getElementById("chargeAmountInput").focus(), 0);
+}
 
 document.getElementById("alertModalConfirmBtn").addEventListener("click", closeAlertModal);
 document.getElementById("lookupModalConfirmBtn").addEventListener("click", closeLookupModal);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
+  if (e.key !== "Escape") return;
+
+  // 가장 위쪽에 열려 있는 팝업부터 하나씩만 닫기
+  if (!document.getElementById("alertModal").classList.contains("hidden")) {
     closeAlertModal();
-    closeLookupModal();
+    return;
   }
+  if (!document.getElementById("chargeConfirmModal").classList.contains("hidden")) {
+    backToChargeModal();
+    return;
+  }
+  if (!document.getElementById("chargeModal").classList.contains("hidden")) {
+    closeChargeModal();
+    return;
+  }
+  closeLookupModal();
 });
 
 function formatWon(amount) {
@@ -502,20 +572,9 @@ document.getElementById("productGrid").addEventListener("click", async (e) => {
 
 /* 포인트 충전 (마이페이지) */
 document.getElementById("view-mypage").addEventListener("click", async (e) => {
-  const chargeBtn = e.target.closest("[data-charge]");
-  if (chargeBtn) {
-    const amount = Number(chargeBtn.dataset.charge);
-    try {
-      const data = await apiRequest("/api/wallet/charge", {
-        method: "POST",
-        body: JSON.stringify({ amount })
-      });
-      state.balance = data.balance;
-      document.getElementById("myBalance").textContent = formatWon(state.balance);
-      showToast(formatWon(amount) + " 충전 완료", "success");
-    } catch (err) {
-      showToast(err.message, "error");
-    }
+  const openChargeBtn = e.target.closest("#openChargeModalBtn");
+  if (openChargeBtn) {
+    openChargeModal();
     return;
   }
 
@@ -546,6 +605,80 @@ document.getElementById("view-mypage").addEventListener("click", async (e) => {
       downloadBtn.disabled = false;
     }
     return;
+  }
+});
+
+/* 포인트 충전 팝업 (1단계 입력 · 2단계 최종 확인) */
+document.getElementById("chargeModal").addEventListener("click", (e) => {
+  const quickBtn = e.target.closest(".charge-quick-btn");
+  if (!quickBtn) return;
+
+  const amount = Number(quickBtn.dataset.quickCharge);
+  const input = document.getElementById("chargeAmountInput");
+  input.value = amount.toLocaleString("ko-KR");
+  syncQuickChargeButtons(amount);
+  input.focus();
+});
+
+document.getElementById("chargeAmountInput").addEventListener("input", (e) => {
+  const formatted = formatChargeInputValue(e.target.value);
+  e.target.value = formatted;
+  syncQuickChargeButtons(parseChargeInputValue(formatted));
+});
+
+document.getElementById("chargeCancelBtn").addEventListener("click", closeChargeModal);
+
+document.getElementById("chargeForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  const raw = document.getElementById("chargeAmountInput").value.trim();
+  if (!raw) {
+    showToast("충전할 금액을 입력해 주세요.", "error");
+    return;
+  }
+
+  const amount = parseChargeInputValue(raw);
+  if (amount < CHARGE_MIN_AMOUNT || amount > CHARGE_MAX_AMOUNT) {
+    showToast("충전 금액은 1,000원 이상 1,000,000원 이하여야 합니다.", "error");
+    return;
+  }
+  if (amount % CHARGE_UNIT_AMOUNT !== 0) {
+    showToast("충전 금액은 1,000원 단위로 입력해 주세요.", "error");
+    return;
+  }
+  if (state.balance + amount > WALLET_MAX_BALANCE) {
+    showToast("보유 가능한 최대 포인트(100,000,000원)를 초과합니다.", "error");
+    return;
+  }
+
+  openChargeConfirmModal(amount);
+});
+
+document.getElementById("chargeConfirmBackBtn").addEventListener("click", backToChargeModal);
+
+document.getElementById("chargeConfirmSubmitBtn").addEventListener("click", async () => {
+  const amount = state.pendingChargeAmount;
+  if (!amount) return;
+
+  const submitBtn = document.getElementById("chargeConfirmSubmitBtn");
+  const backBtn = document.getElementById("chargeConfirmBackBtn");
+  submitBtn.disabled = true;
+  backBtn.disabled = true;
+
+  try {
+    const data = await apiRequest("/api/wallet/charge", {
+      method: "POST",
+      body: JSON.stringify({ amount })
+    });
+    state.balance = data.balance;
+    document.getElementById("myBalance").textContent = formatWon(state.balance);
+    closeChargeModal();
+    showToast(formatWon(amount) + " 충전이 완료되었습니다.", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    submitBtn.disabled = false;
+    backBtn.disabled = false;
   }
 });
 

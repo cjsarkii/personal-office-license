@@ -9,7 +9,9 @@ import (
 )
 
 const (
+	minChargeAmount  int64 = 1_000       // 1회 최소 충전 금액 (1천 원)
 	maxChargeAmount  int64 = 1_000_000   // 1회 최대 충전 금액 (100만 원)
+	chargeAmountUnit int64 = 1_000       // 충전 금액 단위 (1천 원 단위)
 	maxWalletBalance int64 = 100_000_000 // 보유 가능한 최대 포인트 (1억 원)
 )
 
@@ -36,8 +38,11 @@ func (s *WalletStore) GetBalance(ctx context.Context, userID uint64) (int64, err
 
 // Charge는 트랜잭션과 행 잠금(FOR UPDATE)으로 특정 회원의 포인트를 안전하게 충전한다.
 func (s *WalletStore) Charge(ctx context.Context, userID uint64, amount int64) (int64, error) {
-	if amount <= 0 || amount > maxChargeAmount {
+	if amount < minChargeAmount || amount > maxChargeAmount {
 		return 0, model.ErrInvalidChargeAmount
+	}
+	if amount%chargeAmountUnit != 0 {
+		return 0, model.ErrInvalidChargeUnit
 	}
 
 	tx, err := s.db.BeginTx(ctx, nil)
