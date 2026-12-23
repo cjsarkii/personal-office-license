@@ -13,3 +13,6 @@
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 부하 테스트 임시 세션 쿠키 파일
+scripts/loadtest/users_200.json
