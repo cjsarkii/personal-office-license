@@ -154,6 +154,9 @@ func (h *LicenseHandler) HandleDownloadLicense(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// 모바일에서 다운받았을때 한글 깨짐 문제로 인한 헤더 명시적 추가 ==> Go의 http.ServeContent는 .txt확장자에 대해 이미 헤더를 붙이는 편이지만
+	// 그럼에도 여기에 의존하지 않고 명시적으로 코드로 붙여주는 습관 필요
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
