@@ -23,6 +23,12 @@ const TIER_LABELS = {
   ENT: "엔터프라이즈 (ENT)"
 };
 
+const MOBILE_TIER_LABELS = {
+  STD: "스탠다드",
+  PRO: "프로",
+  ENT: "엔터프라이즈"
+};
+
 const STATUS_LABELS = {
   UNUSED: "미사용 (UNUSED)",
   ACTIVATED: "인증 완료 (ACTIVATED)",
@@ -38,6 +44,7 @@ const state = {
   user: null,
   activeTab: "home",
   selectedFamily: "WORD",
+  selectedTier: "STD",
   products: [],
   productsError: "",
   balance: 0,
@@ -333,19 +340,45 @@ function getOwnedProductCodes() {
 // 스토어 상품 카드 렌더링 (우선순위: 보유 중 -> 품절 -> 구매 가능)
 function renderProducts() {
   const grid = document.getElementById("productGrid");
+  const tierSelect = document.getElementById("mobileTierSelect");
 
   if (state.productsError) {
+    if (tierSelect) {
+      tierSelect.innerHTML = "";
+      tierSelect.disabled = true;
+    }
     grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">${state.productsError}</div>`;
     return;
   }
 
   const list = state.products.filter((p) => p.product_family === state.selectedFamily);
   if (!list.length) {
+    if (tierSelect) {
+      tierSelect.innerHTML = "";
+      tierSelect.disabled = true;
+    }
     grid.innerHTML = `<div class="empty-state" style="grid-column: 1 / -1;">표시할 상품이 없습니다.</div>`;
     return;
   }
 
   const ownedCodes = getOwnedProductCodes();
+
+  if (!list.some((p) => p.tier === state.selectedTier)) {
+    state.selectedTier = list[0].tier;
+  }
+
+  if (tierSelect) {
+    tierSelect.innerHTML = "";
+    for (const p of list) {
+      const isOwned = ownedCodes.has(p.product_code);
+      const isSoldOut = p.stock <= 0;
+      const statusText = isOwned ? "보유 중" : isSoldOut ? "품절" : "잔여 " + p.stock + "개";
+      const label = (MOBILE_TIER_LABELS[p.tier] || p.tier) + " · " + formatWon(p.price) + " (" + statusText + ")";
+      tierSelect.add(new Option(label, p.tier));
+    }
+    tierSelect.value = state.selectedTier;
+    tierSelect.disabled = false;
+  }
 
   grid.innerHTML = list.map((p) => {
     const tierLabel = p.tier === "STD" ? "STANDARD" : p.tier === "PRO" ? "PRO" : "ENTERPRISE";
@@ -358,12 +391,13 @@ function renderProducts() {
     const btnClass = isOwned ? "btn btn-outline btn-full buy-btn" : "btn btn-primary btn-full buy-btn";
     const btnText = isOwned ? "이미 보유 중인 상품" : isSoldOut ? "품절" : "구매하기";
     const isDisabled = isOwned || isSoldOut;
+    const selectedClass = p.tier === state.selectedTier ? " mobile-selected" : "";
 
     const features = PRODUCT_FEATURES[p.product_code] || [];
     const featureHtml = features.map((f) => "<li>" + f + "</li>").join("");
 
     return `
-      <article class="product-card">
+      <article class="product-card${selectedClass}">
         <div>
           <div class="product-top">
             <span class="tier-badge ${p.tier}">${tierLabel}</span>
@@ -528,9 +562,25 @@ document.getElementById("familySelector").addEventListener("click", (e) => {
   const btn = e.target.closest(".family-btn");
   if (!btn) return;
   state.selectedFamily = btn.dataset.family;
+  state.selectedTier = "STD";
   document.querySelectorAll(".family-btn").forEach((b) => {
     b.classList.toggle("active", b === btn);
   });
+  renderProducts();
+});
+
+const guideGrid = document.querySelector("#view-home .guide-grid");
+if (guideGrid) {
+  guideGrid.addEventListener("click", (e) => {
+    if (!window.matchMedia("(max-width: 640px)").matches) return;
+    const card = e.target.closest(".guide-card");
+    if (!card) return;
+    card.classList.toggle("open");
+  });
+}
+
+document.getElementById("mobileTierSelect").addEventListener("change", (e) => {
+  state.selectedTier = e.target.value;
   renderProducts();
 });
 
