@@ -1,0 +1,19 @@
+# git, 문서, 테스트파일 제외
+.git
+.gitignore
+README.md
+docs/
+scripts/
+
+# 로컬 운영 설정, DB초기화 파일 제외 (Compose에서 별도로 연결)
+deploy/
+db/
+
+# Docker 설정 및 비밀 환경변수 파일 제외
+Dockerfile
+docker-compose*.yml
+.env
+.env.*
+
+# 로컬에서 테스트용으로 미리 빌드해 둔 실행 파일 제외
+server
